@@ -50,7 +50,7 @@ func requireAuth(secret []byte, next http.Handler) http.Handler {
 		if err != nil {
 			writeJSON(w, http.StatusUnauthorized, errorBody{
 				Error:   "UNAUTHENTICATED",
-				Message: "Your session has expired, please sign in again",
+				Message: "Authentication required. Please sign in to continue.",
 			})
 			return
 		}
