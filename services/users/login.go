@@ -197,12 +197,19 @@ func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	now := time.Now().UTC()
+	resp, err := s.issueSession(user, time.Now().UTC())
+	if err != nil {
+		internalError(w, "issue session", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *loginService) issueSession(user *User, now time.Time) (sessionResponse, error) {
 	expiresAt := now.Add(s.sessionTTL)
 	jti, _, err := newToken()
 	if err != nil {
-		internalError(w, "generate jti", err)
-		return
+		return sessionResponse{}, err
 	}
 	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, sessionClaims{
 		Email: user.Email,
@@ -215,11 +222,10 @@ func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 		},
 	}).SignedString(s.jwtSecret)
 	if err != nil {
-		internalError(w, "sign token", err)
-		return
+		return sessionResponse{}, err
 	}
 
-	writeJSON(w, http.StatusOK, sessionResponse{
+	return sessionResponse{
 		Token:              token,
 		TokenType:          "Bearer",
 		ExpiresAt:          expiresAt,
@@ -230,7 +236,7 @@ func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 			FirstName: user.FirstName,
 			LastName:  user.LastName,
 		},
-	})
+	}, nil
 }
 
 func (s *loginService) expiredLockoutEnd(u *User, now time.Time) (time.Time, bool) {
