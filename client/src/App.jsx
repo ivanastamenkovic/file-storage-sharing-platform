@@ -5,6 +5,8 @@ import LoginPage from './LoginPage'
 import ForgotPasswordPage from './ForgotPasswordPage'
 import ResetPasswordPage from './ResetPasswordPage'
 import ChangePasswordPage from './ChangePasswordPage'
+import MagicLinkRequestPage from './MagicLinkRequestPage'
+import MagicLinkPage from './MagicLinkPage'
 import { CloudIcon } from './icons'
 import { clearSession, getSession } from './session'
 
@@ -16,6 +18,8 @@ const ROUTES = {
   '/login': LoginPage,
   '/forgot-password': ForgotPasswordPage,
   '/reset-password': ResetPasswordPage,
+  '/request-magic-link': MagicLinkRequestPage,
+  '/magic-link': MagicLinkPage,
   [CHANGE_PASSWORD_PATH]: ChangePasswordPage,
 }
 
