@@ -74,6 +74,14 @@ export function confirmPasswordReset(token, password, confirmPassword) {
   )
 }
 
+export function requestMagicLink(email) {
+  return postJSON('/api/users/magic-link/request', { email }, 'Could not send the sign-in link')
+}
+
+export function verifyMagicLink(token) {
+  return postJSON('/api/users/magic-link/verify', { token }, 'Could not sign you in with this link')
+}
+
 export function fetchPasswordStatus(token) {
   return requestJSON('/api/users/password/status', { token }, 'Could not load your password details')
 }

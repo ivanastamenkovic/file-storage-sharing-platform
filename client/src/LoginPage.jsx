@@ -3,7 +3,7 @@ import { login, verifyLoginCode } from './api'
 import { saveSession } from './session'
 import { MailIcon } from './icons'
 
-const MAGIC_LINK_PATH = '/magic-link'
+const MAGIC_LINK_PATH = '/request-magic-link'
 
 function formatBlockedUntil(value) {
   const date = new Date(value)
@@ -121,6 +121,9 @@ function CredentialsStep({ onChallenge }) {
         <a href="/forgot-password">Forgot password?</a>
       </p>
       <p className="auth-footer">
+        <a href={MAGIC_LINK_PATH}>Email me a magic link</a>
+      </p>
+      <p className="auth-footer">
         No account yet? <a href="/register">Create one</a>
       </p>
     </>
@@ -146,7 +149,6 @@ function CodeStep({ challenge, onBack }) {
       saveSession(session)
       window.location.assign('/')
     } catch (err) {
-      // An expired, used up or locked code cannot be retried; a new sign-in is needed.
       if (['OTP_EXPIRED', 'TOO_MANY_ATTEMPTS'].includes(err.code)) setFinished(true)
       setError(err.message)
       setOtp('')
