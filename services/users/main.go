@@ -63,7 +63,6 @@ func main() {
 	if err != nil || magicLinkTTL <= 0 {
 		log.Fatalf("invalid MAGIC_LINK_TTL: %v", err)
 	}
-	_ = magicLinkTTL
 	authEmailCooldown, err := time.ParseDuration(getenv("AUTH_EMAIL_COOLDOWN", "60s"))
 	if err != nil || authEmailCooldown < 0 {
 		log.Fatalf("invalid AUTH_EMAIL_COOLDOWN: %v", err)
@@ -157,6 +156,15 @@ func main() {
 		maxAge:    passwordMaxAge,
 	}
 
+	magicSvc := &magicLinkService{
+		users:      store,
+		tokens:     authTokens,
+		mailer:     mailer,
+		appBaseURL: appBaseURL,
+		tokenTTL:   magicLinkTTL,
+		cooldown:   authEmailCooldown,
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "users"})
@@ -169,6 +177,7 @@ func main() {
 	mux.HandleFunc("POST /password-reset/confirm", resetSvc.confirm)
 	mux.HandleFunc("GET /password/status", changeSvc.getStatus)
 	mux.HandleFunc("POST /password/change", changeSvc.change)
+	mux.HandleFunc("POST /magic-link/request", magicSvc.request)
 
 	log.Printf("users service listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
