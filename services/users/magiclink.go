@@ -17,6 +17,7 @@ type magicLinkService struct {
 	users      *userStore
 	tokens     *authTokenStore
 	mailer     *smtpMailer
+	auth       *loginService
 	appBaseURL string
 	tokenTTL   time.Duration
 	cooldown   time.Duration
@@ -24,6 +25,10 @@ type magicLinkService struct {
 
 type magicLinkRequest struct {
 	Email string `json:"email"`
+}
+
+type magicLinkVerifyRequest struct {
+	Token string `json:"token"`
 }
 
 func (s *magicLinkService) request(w http.ResponseWriter, r *http.Request) {
@@ -52,6 +57,11 @@ func (s *magicLinkService) request(w http.ResponseWriter, r *http.Request) {
 func logMagicLinkRequest(tokenCreated bool, reason string) {
 	log.Printf("event=magic_link_request at=%s token_created=%t reason=%s",
 		time.Now().UTC().Format(time.RFC3339), tokenCreated, reason)
+}
+
+func logMagicLinkUse(result, userID string) {
+	log.Printf("event=magic_link_use at=%s result=%s user_id=%s",
+		time.Now().UTC().Format(time.RFC3339), result, userID)
 }
 
 func (s *magicLinkService) process(email string) {
@@ -116,4 +126,62 @@ func (s *magicLinkService) process(email string) {
 	if err := s.mailer.SendMagicLink(user.Email, user.FirstName, link, s.tokenTTL); err != nil {
 		log.Printf("magic link: send email to user %s: %v", user.ID, err)
 	}
+}
+
+func (s *magicLinkService) verify(w http.ResponseWriter, r *http.Request) {
+	var req magicLinkVerifyRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
+		return
+	}
+	token := strings.TrimSpace(req.Token)
+	if token == "" {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "A magic link token is required"})
+		return
+	}
+
+	now := time.Now().UTC()
+	userID, err := s.tokens.Consume(r.Context(), hashToken(token), TokenMagicLink, now)
+	switch {
+	case errors.Is(err, ErrAuthTokenInvalid):
+		logMagicLinkUse("invalid_or_used", "")
+		writeJSON(w, http.StatusBadRequest, errorBody{
+			Error:   "INVALID_TOKEN",
+			Message: "This sign-in link is invalid or has already been used",
+		})
+		return
+	case errors.Is(err, ErrAuthTokenExpired):
+		logMagicLinkUse("expired", "")
+		writeJSON(w, http.StatusGone, errorBody{
+			Error:   "TOKEN_EXPIRED",
+			Message: "This sign-in link has expired",
+		})
+		return
+	case err != nil:
+		internalError(w, "consume magic link token", err)
+		return
+	}
+
+	user, err := s.users.FindByID(r.Context(), userID)
+	if errors.Is(err, ErrUserNotFound) || (err == nil && user.Status != StatusActive) {
+		logMagicLinkUse("inactive_account", userID)
+		writeJSON(w, http.StatusBadRequest, errorBody{
+			Error:   "INVALID_TOKEN",
+			Message: "This sign-in link is invalid or has already been used",
+		})
+		return
+	}
+	if err != nil {
+		internalError(w, "find user for magic link", err)
+		return
+	}
+
+	resp, err := s.auth.issueSession(user, now)
+	if err != nil {
+		internalError(w, "issue session", err)
+		return
+	}
+
+	logMagicLinkUse("success", user.ID)
+	writeJSON(w, http.StatusOK, resp)
 }

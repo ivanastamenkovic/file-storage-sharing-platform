@@ -160,6 +160,7 @@ func main() {
 		users:      store,
 		tokens:     authTokens,
 		mailer:     mailer,
+		auth:       auth,
 		appBaseURL: appBaseURL,
 		tokenTTL:   magicLinkTTL,
 		cooldown:   authEmailCooldown,
@@ -178,6 +179,7 @@ func main() {
 	mux.HandleFunc("GET /password/status", changeSvc.getStatus)
 	mux.HandleFunc("POST /password/change", changeSvc.change)
 	mux.HandleFunc("POST /magic-link/request", magicSvc.request)
+	mux.HandleFunc("POST /magic-link/verify", magicSvc.verify)
 
 	log.Printf("users service listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
