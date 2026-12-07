@@ -80,3 +80,15 @@ func (m *smtpMailer) SendPasswordReset(to, firstName, link string, ttl time.Dura
 	)
 	return m.send(to, "Reset your password", body)
 }
+
+func (m *smtpMailer) SendMagicLink(to, firstName, link string, ttl time.Duration) error {
+	body := fmt.Sprintf(
+		"Hi %s,\r\n\r\n"+
+			"Use this link to sign in to your account without a password:\r\n\r\n"+
+			"%s\r\n\r\n"+
+			"The link is valid for %s and can be used only once.\r\n\r\n"+
+			"If you did not request this, you can ignore this email. Nobody can sign in without the link.\r\n",
+		firstName, link, ttl,
+	)
+	return m.send(to, "Your sign-in link", body)
+}

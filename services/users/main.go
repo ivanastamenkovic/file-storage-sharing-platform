@@ -59,6 +59,11 @@ func main() {
 	if err != nil || passwordResetTTL <= 0 {
 		log.Fatalf("invalid PASSWORD_RESET_TOKEN_TTL: %v", err)
 	}
+	magicLinkTTL, err := time.ParseDuration(getenv("MAGIC_LINK_TTL", "10m"))
+	if err != nil || magicLinkTTL <= 0 {
+		log.Fatalf("invalid MAGIC_LINK_TTL: %v", err)
+	}
+	_ = magicLinkTTL
 	authEmailCooldown, err := time.ParseDuration(getenv("AUTH_EMAIL_COOLDOWN", "60s"))
 	if err != nil || authEmailCooldown < 0 {
 		log.Fatalf("invalid AUTH_EMAIL_COOLDOWN: %v", err)
