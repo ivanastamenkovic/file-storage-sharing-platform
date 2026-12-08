@@ -115,7 +115,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("could not prepare revoked tokens collection: %v", err)
 	}
-	_ = revokedTokens
 	if err != nil {
 		log.Fatalf("could not prepare auth tokens collection: %v", err)
 	}
@@ -173,6 +172,11 @@ func main() {
 		cooldown:   authEmailCooldown,
 	}
 
+	logoutSvc := &logoutService{
+		revoked:   revokedTokens,
+		jwtSecret: []byte(jwtSecret),
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "users"})
@@ -187,6 +191,7 @@ func main() {
 	mux.HandleFunc("POST /password/change", changeSvc.change)
 	mux.HandleFunc("POST /magic-link/request", magicSvc.request)
 	mux.HandleFunc("POST /magic-link/verify", magicSvc.verify)
+	mux.HandleFunc("POST /logout", logoutSvc.logout)
 
 	log.Printf("users service listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
