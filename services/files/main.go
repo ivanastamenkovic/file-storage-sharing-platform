@@ -27,7 +27,7 @@ func getenv(key, fallback string) string {
 func main() {
 	port := getenv("PORT", "8082")
 	mongoURI := getenv("MONGO_URI", "mongodb://localhost:27017")
-	mongoDB := getenv("MONGO_DB", "files")
+	mongoDB := getenv("FILES_MONGO_DB", "files")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
