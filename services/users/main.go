@@ -200,6 +200,7 @@ func main() {
 	mux.HandleFunc("POST /magic-link/request", magicSvc.request)
 	mux.HandleFunc("POST /magic-link/verify", magicSvc.verify)
 	mux.HandleFunc("POST /logout", logoutSvc.logout)
+	mux.HandleFunc("GET /internal/sessions/{jti}", sessionCheckSvc.check)
 
 	log.Printf("users service listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
