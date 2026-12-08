@@ -91,6 +91,7 @@ func main() {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "gateway"})
 	})
+	mux.Handle("/api/users/internal/", http.NotFoundHandler())
 	mux.Handle("/api/users/", proxyTo(usersURL, "/api/users"))
 	mux.Handle("/api/files/", requireAuth(secret, proxyTo(filesURL, "/api/files")))
 	mux.Handle("/api/notifications/", requireAuth(secret, proxyTo(notificationsURL, "/api/notifications")))
