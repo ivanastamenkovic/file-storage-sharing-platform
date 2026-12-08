@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 )
 
 func getenv(key, fallback string) string {
@@ -87,14 +88,21 @@ func main() {
 	}
 	secret := []byte(jwtSecret)
 
+	checkTimeout, err := time.ParseDuration(getenv("SESSION_CHECK_TIMEOUT", "2s"))
+	if err != nil || checkTimeout <= 0 {
+		log.Fatalf("invalid SESSION_CHECK_TIMEOUT: %v", err)
+	}
+	checker := newSessionChecker(usersURL, checkTimeout)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "gateway"})
 	})
 	mux.Handle("/api/users/internal/", http.NotFoundHandler())
 	mux.Handle("/api/users/", proxyTo(usersURL, "/api/users"))
-	mux.Handle("/api/files/", requireAuth(secret, proxyTo(filesURL, "/api/files")))
-	mux.Handle("/api/notifications/", requireAuth(secret, proxyTo(notificationsURL, "/api/notifications")))
+	mux.Handle("/api/files/", requireAuth(secret, checker, proxyTo(filesURL, "/api/files")))
+	mux.Handle("/api/notifications/", requireAuth(secret, checker, proxyTo(notificationsURL, "/api/notifications")))
+	
 
 	log.Printf("gateway listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, withCORS(stripIdentity(mux), origins)))
