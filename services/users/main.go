@@ -109,14 +109,15 @@ func main() {
 	tokenCtx, tokenCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	authTokens, err := newAuthTokenStore(tokenCtx, db)
 	tokenCancel()
+	if err != nil {
+		log.Fatalf("could not prepare auth tokens collection: %v", err)
+	}
+
 	revokedCtx, revokedCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	revokedTokens, err := newRevokedTokenStore(revokedCtx, db)
 	revokedCancel()
 	if err != nil {
 		log.Fatalf("could not prepare revoked tokens collection: %v", err)
-	}
-	if err != nil {
-		log.Fatalf("could not prepare auth tokens collection: %v", err)
 	}
 
 	mailer := newSMTPMailer(
@@ -182,7 +183,7 @@ func main() {
 	}
 
 	sessionCheckSvc := &sessionCheckService{
-		revoked: revokedTokens
+		revoked: revokedTokens,
 	}
 
 	mux := http.NewServeMux()

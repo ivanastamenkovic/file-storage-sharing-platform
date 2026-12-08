@@ -103,7 +103,6 @@ func main() {
 	mux.Handle("/api/files/", requireAuth(secret, checker, proxyTo(filesURL, "/api/files")))
 	mux.Handle("/api/notifications/", requireAuth(secret, checker, proxyTo(notificationsURL, "/api/notifications")))
 	
-
 	log.Printf("gateway listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, withCORS(stripIdentity(mux), origins)))
 }
