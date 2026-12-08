@@ -135,6 +135,7 @@ func main() {
 		defaultQuota: quota,
 		tokenTTL:     tokenTTL,
 	}
+
 	auth := &loginService{
 		users:          store,
 		challenges:     challenges,
@@ -147,6 +148,7 @@ func main() {
 		passwordExpiredLockout: passwordExpiredLockout,
 		dummyHash:      dummyHash,
 	}
+
 	resetSvc := &passwordResetService{
 		users:      store,
 		tokens:     authTokens,
@@ -155,8 +157,10 @@ func main() {
 		tokenTTL:   passwordResetTTL,
 		cooldown:   authEmailCooldown,
 	}
+
 	changeSvc := &passwordChangeService{
 		users:     store,
+		revoked:   revokedTokens,
 		jwtSecret: []byte(jwtSecret),
 		minAge:    passwordMinAge,
 		maxAge:    passwordMaxAge,

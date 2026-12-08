@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -48,4 +49,22 @@ func writeUnauthenticated(w http.ResponseWriter) {
 		Error:   "UNAUTHENTICATED",
 		Message: "Your session has expired, please sign in again",
 	})
+}
+
+func authenticateActive(r *http.Request, secret []byte, revoked *revokedTokenStore) (sessionInfo, error) {
+	session, err := authenticate(r, secret)
+	if err != nil {
+		return sessionInfo{}, err
+	}
+
+	isRevoked, err := revoked.IsRevoked(r.Context(), session.JTI)
+	if err != nil {
+		return sessionInfo{}, err
+	}
+	if isRevoked {
+		log.Printf("event=session_rejected reason=revoked at=%s user_id=%s",
+			time.Now().UTC().Format(time.RFC3339), session.UserID)
+		return sessionInfo{}, errUnauthenticated
+	}
+	return session, nil
 }
