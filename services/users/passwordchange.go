@@ -12,6 +12,7 @@ import (
 
 type passwordChangeService struct {
 	users     *userStore
+	revoked   *revokedTokenStore
 	jwtSecret []byte
 	minAge time.Duration
 	maxAge time.Duration
@@ -48,9 +49,13 @@ func (s *passwordChangeService) status(u *User, now time.Time) passwordStatusRes
 }
 
 func (s *passwordChangeService) currentUser(w http.ResponseWriter, r *http.Request) (*User, bool) {
-	session, err := authenticate(r, s.jwtSecret)
-	if err != nil {
+	session, err := authenticateActive(r, s.jwtSecret, s.revoked)
+	if errors.Is(err, errUnauthenticated) {
 		writeUnauthenticated(w)
+		return nil, false
+	}
+	if err != nil {
+		internalError(w, "check session", err)
 		return nil, false
 	}
 	user, err := s.users.FindByID(r.Context(), session.userID)
