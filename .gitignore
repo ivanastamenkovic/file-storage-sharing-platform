@@ -32,4 +32,9 @@ go.work.sum
 .vscode/
 
 # Go gateway build artifact
+/gateway
 services/gateway/gateway
+
+# Go users build artifact
+/users
+services/users/users
