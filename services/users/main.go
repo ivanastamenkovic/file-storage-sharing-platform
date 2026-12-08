@@ -109,6 +109,13 @@ func main() {
 	tokenCtx, tokenCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	authTokens, err := newAuthTokenStore(tokenCtx, db)
 	tokenCancel()
+	revokedCtx, revokedCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	revokedTokens, err := newRevokedTokenStore(revokedCtx, db)
+	revokedCancel()
+	if err != nil {
+		log.Fatalf("could not prepare revoked tokens collection: %v", err)
+	}
+	_ = revokedTokens
 	if err != nil {
 		log.Fatalf("could not prepare auth tokens collection: %v", err)
 	}
