@@ -58,7 +58,7 @@ func (s *passwordChangeService) currentUser(w http.ResponseWriter, r *http.Reque
 		internalError(w, "check session", err)
 		return nil, false
 	}
-	user, err := s.users.FindByID(r.Context(), session.userID)
+	user, err := s.users.FindByID(r.Context(), session.UserID)
 	if errors.Is(err, ErrUserNotFound) {
 		writeUnauthenticated(w)
 		return nil, false
