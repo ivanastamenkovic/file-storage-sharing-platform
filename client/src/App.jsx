@@ -9,6 +9,7 @@ import MagicLinkRequestPage from './MagicLinkRequestPage'
 import MagicLinkPage from './MagicLinkPage'
 import { CloudIcon } from './icons'
 import { clearSession, getSession } from './session'
+import { logout } from './api'
 
 const CHANGE_PASSWORD_PATH = '/change-password'
 
@@ -24,6 +25,20 @@ const ROUTES = {
 }
 
 function handleSessionExpired() {
+  clearSession()
+  window.location.assign('/login')
+}
+
+async function handleSignOut() {
+  const session = getSession()
+  if (session) {
+    try {
+      await logout(session.token)
+    } catch {
+      // The server could not be reached or the token was already invalid;
+      // the local session is cleared either way.
+    }
+  }
   clearSession()
   window.location.assign('/login')
 }
@@ -71,7 +86,7 @@ export default function App() {
                 <span className="app-user" title={session.user.email}>
                   {session.user.firstName}
                 </span>
-                <button type="button" className="nav-button" onClick={handleSessionExpired}>
+                <button type="button" className="nav-button" onClick={handleSignOut}>
                   Sign out
                 </button>
               </>
@@ -85,3 +100,4 @@ export default function App() {
     </>
   )
 }
+

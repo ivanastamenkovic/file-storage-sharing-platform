@@ -94,6 +94,10 @@ export function changePassword(token, form) {
   )
 }
 
+export function logout(token) {
+  return requestJSON('/api/users/logout', { method: 'POST', token }, 'Could not sign out')
+}
+
 export function fetchNotifications(token) {
   return requestJSON('/api/notifications/', { token }, 'Could not load notifications')
 }
