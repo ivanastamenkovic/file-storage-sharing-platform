@@ -10,6 +10,7 @@ services:
       - "8080:8080"
     depends_on:
       - users
+      - files
       - notifications
 
   users:
@@ -24,6 +25,17 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
+
+  files:
+    build:
+      context: .
+      dockerfile: services/files/Dockerfile
+    env_file: .env
+    environment:
+      PORT: "8082"
+    depends_on:
+      mongo:
+        condition: service_healthy
 
   notifications:
     build:
