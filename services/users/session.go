@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -12,12 +13,17 @@ const sessionIssuer = "users-service"
 
 var errUnauthenticated = errors.New("missing or invalid session")
 
-// authenticate returns the user ID from a valid "Authorization: Bearer" session token.
-func authenticate(r *http.Request, secret []byte) (string, error) {
+type sessionInfo struct {
+	UserID    string
+	JTI       string
+	ExpiresAt time.Time
+}
+
+func authenticate(r *http.Request, secret []byte) (sessionInfo, error) {
 	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	raw = strings.TrimSpace(raw)
 	if !ok || raw == "" {
-		return "", errUnauthenticated
+		return sessionInfo{}, errUnauthenticated
 	}
 
 	var claims sessionClaims
@@ -27,10 +33,14 @@ func authenticate(r *http.Request, secret []byte) (string, error) {
 		jwt.WithIssuer(sessionIssuer),
 		jwt.WithExpirationRequired(),
 	)
-	if err != nil || claims.Subject == "" {
-		return "", errUnauthenticated
+	if err != nil || claims.Subject == "" || claims.ID == "" || claims.ExpiresAt == nil {
+		return sessionInfo{}, errUnauthenticated
 	}
-	return claims.Subject, nil
+	return sessionInfo{
+		UserID:    claims.Subject,
+		JTI:       claims.ID,
+		ExpiresAt: claims.ExpiresAt.Time,
+	}, nil
 }
 
 func writeUnauthenticated(w http.ResponseWriter) {

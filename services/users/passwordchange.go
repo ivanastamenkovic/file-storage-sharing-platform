@@ -13,9 +13,7 @@ import (
 type passwordChangeService struct {
 	users     *userStore
 	jwtSecret []byte
-	// A password must be at least minAge old before it can be changed again.
 	minAge time.Duration
-	// A password older than maxAge has to be changed; zero disables expiry.
 	maxAge time.Duration
 }
 
@@ -39,7 +37,6 @@ func (s *passwordChangeService) status(u *User, now time.Time) passwordStatusRes
 		CanChangeAt: setAt.Add(s.minAge),
 		MustChange:  u.PasswordExpired(now, s.maxAge),
 	}
-	// A forced change must never be blocked by the minimum age.
 	if u.MustChangePassword {
 		res.CanChangeAt = setAt
 	}
@@ -50,14 +47,13 @@ func (s *passwordChangeService) status(u *User, now time.Time) passwordStatusRes
 	return res
 }
 
-// currentUser loads the signed-in user, writing a 401 response when there is none.
 func (s *passwordChangeService) currentUser(w http.ResponseWriter, r *http.Request) (*User, bool) {
-	userID, err := authenticate(r, s.jwtSecret)
+	session, err := authenticate(r, s.jwtSecret)
 	if err != nil {
 		writeUnauthenticated(w)
 		return nil, false
 	}
-	user, err := s.users.FindByID(r.Context(), userID)
+	user, err := s.users.FindByID(r.Context(), session.userID)
 	if errors.Is(err, ErrUserNotFound) {
 		writeUnauthenticated(w)
 		return nil, false
