@@ -21,7 +21,6 @@ var (
 		Code:    "FOLDER_ALREADY_EXISTS",
 		Message: "A folder with this name already exists in the parent folder",
 	}
-
 	ErrUnauthorized = &AppError{
 		Status:  401,
 		Code:    "UNAUTHORIZED",
@@ -31,6 +30,11 @@ var (
 		Status:  400,
 		Code:    "INVALID_REQUEST",
 		Message: "Invalid request body",
+	}
+	ErrFolderNotFound = &AppError{
+		Status:  404,
+		Code:    "FOLDER_NOT_FOUND",
+		Message: "Folder not found",
 	}
 )
 

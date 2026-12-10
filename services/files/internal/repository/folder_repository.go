@@ -56,3 +56,19 @@ func (r *FolderRepository) FindByID(ctx context.Context, id string) (*model.Fold
 	}
 	return &f, nil
 }
+
+func (r *FolderRepository) ListByParent(ctx context.Context, ownerID, parentID string) ([]model.Folder, error) {
+	cur, err := r.coll.Find(ctx,
+		bson.M{"owner_id": ownerID, "parent_id": parentID},
+		options.Find().SetSort(bson.D{{Key: "name", Value: 1}}),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	folders := []model.Folder{}
+	if err := cur.All(ctx, &folders); err != nil {
+		return nil, err
+	}
+	return folders, nil
+}

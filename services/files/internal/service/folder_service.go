@@ -11,15 +11,20 @@ import (
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
 )
 
-// FolderStore je ono što servisu treba od baze.
-// Interfejs olakšava testiranje, jer se u testu može podmetnuti lažna implementacija.
 type FolderStore interface {
 	Create(ctx context.Context, f *model.Folder) error
 	FindByID(ctx context.Context, id string) (*model.Folder, error)
+	ListByParent(ctx context.Context, ownerID, parentID string) ([]model.Folder, error)
 }
 
 type FolderService struct {
 	store FolderStore
+}
+
+type FolderContent struct {
+	Folder  *model.Folder  `json:"folder"`
+	Folders []model.Folder `json:"folders"`
+	Files   []any          `json:"files"`
 }
 
 func NewFolderService(store FolderStore) *FolderService {
@@ -60,4 +65,28 @@ func (s *FolderService) CreateFolder(ctx context.Context, ownerID, parentID, nam
 		return nil, err
 	}
 	return folder, nil
+}
+
+func (s *FolderService) ListContent(ctx context.Context, ownerID, folderID string) (*FolderContent, error) {
+	var current *model.Folder
+	if folderID != "" {
+		f, err := s.store.FindByID(ctx, folderID)
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, model.ErrFolderNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		if f.OwnerID != ownerID {
+			return nil, model.ErrFolderNotFound
+		}
+		current = f
+	}
+
+	folders, err := s.store.ListByParent(ctx, ownerID, folderID)
+	if err != nil {
+		return nil, err
+	}
+
+	return &FolderContent{Folder: current, Folders: folders, Files: []any{}}, nil
 }
