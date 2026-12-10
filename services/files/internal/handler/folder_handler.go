@@ -19,7 +19,8 @@ func NewFolderHandler(svc *service.FolderService) *FolderHandler {
 }
 
 func (h *FolderHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/files/folders", h.Create)
+	mux.HandleFunc("POST /folders", h.Create)
+	mux.HandleFunc("GET /folders", h.List)
 }
 
 type createFolderRequest struct {
@@ -69,4 +70,19 @@ func writeError(w http.ResponseWriter, err error) {
 		"error":   appErr.Code,
 		"message": appErr.Message,
 	})
+}
+
+func (h *FolderHandler) List(w http.ResponseWriter, r *http.Request) {
+	ownerID := userID(r)
+	if ownerID == "" {
+		writeError(w, model.ErrUnauthorized)
+		return
+	}
+
+	content, err := h.svc.ListContent(r.Context(), ownerID, r.URL.Query().Get("parentId"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, content)
 }
