@@ -101,3 +101,24 @@ export function logout(token) {
 export function fetchNotifications(token) {
   return requestJSON('/api/notifications/', { token }, 'Could not load notifications')
 }
+
+export function fetchFolderContent(token, parentId) {
+  const query = parentId ? `?parentId=${encodeURIComponent(parentId)}` : ''
+  return requestJSON(`/api/files/folders${query}`, { token }, 'Could not load folders')
+}
+
+export function createFolder(token, name, parentId) {
+  return requestJSON(
+    '/api/files/folders',
+    { method: 'POST', body: { name, parentId: parentId || '' }, token },
+    'Could not create the folder',
+  )
+}
+
+export function renameFolder(token, folderId, name) {
+  return requestJSON(
+    `/api/files/folders/${encodeURIComponent(folderId)}`,
+    { method: 'PATCH', body: { name }, token },
+    'Could not rename the folder',
+  )
+}
