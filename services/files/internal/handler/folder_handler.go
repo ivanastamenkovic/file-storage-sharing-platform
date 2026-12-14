@@ -21,6 +21,7 @@ func NewFolderHandler(svc *service.FolderService) *FolderHandler {
 func (h *FolderHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /folders", h.Create)
 	mux.HandleFunc("GET /folders", h.List)
+	mux.HandleFunc("PATCH /folders/{id}", h.Rename)
 }
 
 type createFolderRequest struct {
@@ -85,4 +86,30 @@ func (h *FolderHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, content)
+}
+
+type renameFolderRequest struct {
+	Name string `json:"name"`
+}
+
+func (h *FolderHandler) Rename(w http.ResponseWriter, r *http.Request) {
+	ownerID := userID(r)
+	if ownerID == "" {
+		writeError(w, model.ErrUnauthorized)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var req renameFolderRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, model.ErrInvalidRequest)
+		return
+	}
+
+	folder, err := h.svc.RenameFolder(r.Context(), ownerID, r.PathValue("id"), req.Name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, folder)
 }
