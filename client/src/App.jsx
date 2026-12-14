@@ -7,9 +7,11 @@ import ResetPasswordPage from './ResetPasswordPage'
 import ChangePasswordPage from './ChangePasswordPage'
 import MagicLinkRequestPage from './MagicLinkRequestPage'
 import MagicLinkPage from './MagicLinkPage'
+import FoldersPage from './FoldersPage'
 import { CloudIcon } from './icons'
 import { clearSession, getSession } from './session'
 import { logout } from './api'
+
 
 const CHANGE_PASSWORD_PATH = '/change-password'
 
@@ -21,6 +23,7 @@ const ROUTES = {
   '/reset-password': ResetPasswordPage,
   '/request-magic-link': MagicLinkRequestPage,
   '/magic-link': MagicLinkPage,
+  '/files': FoldersPage,
   [CHANGE_PASSWORD_PATH]: ChangePasswordPage,
 }
 
@@ -57,6 +60,7 @@ export default function App() {
     ? []
     : session
     ? [
+        { href: '/files', label: 'Files' },
         { href: '/', label: 'Notifications' },
         { href: CHANGE_PASSWORD_PATH, label: 'Change password' },
       ]
