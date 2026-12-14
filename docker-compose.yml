@@ -36,6 +36,8 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+      objectstore:
+        condition: service_started
 
   notifications:
     build:
@@ -82,7 +84,21 @@ services:
     image: axllent/mailpit:v1.27
     ports:
       - "127.0.0.1:8025:8025"
-
+      
+  objectstore:
+    image: rustfs/rustfs:latest
+    command: /data
+    environment:
+      RUSTFS_ACCESS_KEY: ${OBJECT_STORE_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${OBJECT_STORE_SECRET_KEY}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - objectstore-data:/data
 volumes:
   cassandra-data:
   mongo-data:
+  objectstore-data:
