@@ -18,18 +18,30 @@ type FolderStore interface {
 	UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error
 }
 
+// FileLister lists the files of one folder.
+type FileLister interface {
+	ListByParent(ctx context.Context, ownerID, parentID string) ([]model.File, error)
+}
+
 type FolderService struct {
 	store FolderStore
+	files FileLister
 }
 
 type FolderContent struct {
 	Folder  *model.Folder  `json:"folder"`
 	Folders []model.Folder `json:"folders"`
-	Files   []any          `json:"files"`
+	Files   []model.File   `json:"files"`
 }
 
 func NewFolderService(store FolderStore) *FolderService {
 	return &FolderService{store: store}
+}
+
+// WithFiles makes folder listings include the files of the folder.
+func (s *FolderService) WithFiles(files FileLister) *FolderService {
+	s.files = files
+	return s
 }
 
 func (s *FolderService) CreateFolder(ctx context.Context, ownerID, parentID, name string) (*model.Folder, error) {
@@ -89,7 +101,15 @@ func (s *FolderService) ListContent(ctx context.Context, ownerID, folderID strin
 		return nil, err
 	}
 
-	return &FolderContent{Folder: current, Folders: folders, Files: []any{}}, nil
+	files := []model.File{}
+	if s.files != nil {
+		files, err = s.files.ListByParent(ctx, ownerID, folderID)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return &FolderContent{Folder: current, Folders: folders, Files: files}, nil
 }
 
 func (s *FolderService) RenameFolder(ctx context.Context, ownerID, folderID, name string) (*model.Folder, error) {
