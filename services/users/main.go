@@ -138,16 +138,16 @@ func main() {
 	}
 
 	auth := &loginService{
-		users:          store,
-		challenges:     challenges,
-		mailer:         mailer,
-		otpTTL:         otpTTL,
-		otpMaxAttempts: otpMaxAttempts,
-		jwtSecret:      []byte(jwtSecret),
-		sessionTTL:     sessionTTL,
-		passwordMaxAge: passwordMaxAge,
+		users:                  store,
+		challenges:             challenges,
+		mailer:                 mailer,
+		otpTTL:                 otpTTL,
+		otpMaxAttempts:         otpMaxAttempts,
+		jwtSecret:              []byte(jwtSecret),
+		sessionTTL:             sessionTTL,
+		passwordMaxAge:         passwordMaxAge,
 		passwordExpiredLockout: passwordExpiredLockout,
-		dummyHash:      dummyHash,
+		dummyHash:              dummyHash,
 	}
 
 	resetSvc := &passwordResetService{
@@ -186,6 +186,8 @@ func main() {
 		revoked: revokedTokens,
 	}
 
+	quotaSvc := &quotaService{users: store}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "users"})
@@ -202,6 +204,7 @@ func main() {
 	mux.HandleFunc("POST /magic-link/verify", magicSvc.verify)
 	mux.HandleFunc("POST /logout", logoutSvc.logout)
 	mux.HandleFunc("GET /internal/sessions/{jti}", sessionCheckSvc.check)
+	mux.HandleFunc("GET /internal/users/{id}/quota", quotaSvc.get)
 
 	log.Printf("users service listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
