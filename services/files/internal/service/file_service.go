@@ -1,0 +1,157 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"log"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
+)
+
+// FileStore keeps file metadata.
+type FileStore interface {
+	Create(ctx context.Context, f *model.File) error
+	UsedBytes(ctx context.Context, ownerID string) (int64, error)
+}
+
+// FolderLookup is what the file service needs to know about folders.
+type FolderLookup interface {
+	FindByID(ctx context.Context, id string) (*model.Folder, error)
+}
+
+// ObjectStore keeps file contents.
+type ObjectStore interface {
+	Put(ctx context.Context, key string, r io.Reader, size int64, contentType string) error
+	Get(ctx context.Context, key string) (io.ReadCloser, error)
+	Delete(ctx context.Context, key string) error
+}
+
+// QuotaProvider tells how much storage a user is allowed to use.
+type QuotaProvider interface {
+	QuotaBytes(ctx context.Context, userID string) (int64, error)
+}
+
+type FileService struct {
+	files   FileStore
+	folders FolderLookup
+	objects ObjectStore
+	quota   QuotaProvider
+}
+
+func NewFileService(files FileStore, folders FolderLookup, objects ObjectStore, quota QuotaProvider) *FileService {
+	return &FileService{files: files, folders: folders, objects: objects, quota: quota}
+}
+
+// Upload stores a new file in the user's root (parentID == "") or in one of the user's folders.
+func (s *FileService) Upload(ctx context.Context, ownerID, parentID, name string, content io.Reader) (*model.File, error) {
+	name, err := model.ValidateFileName(name)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.checkFolder(ctx, ownerID, parentID); err != nil {
+		return nil, err
+	}
+
+	data, err := readLimited(content, model.MaxFileSize)
+	if err != nil {
+		return nil, err
+	}
+
+	head := data
+	if len(head) > model.SniffLength {
+		head = head[:model.SniffLength]
+	}
+	contentType, err := model.ValidateFileContent(name, head)
+	if err != nil {
+		return nil, err
+	}
+
+	size := int64(len(data))
+	if err := s.checkQuota(ctx, ownerID, size); err != nil {
+		return nil, err
+	}
+
+	sum := sha256.Sum256(data)
+	id := uuid.NewString()
+	key := "files/" + id
+	now := time.Now().UTC()
+
+	file := &model.File{
+		ID:          id,
+		OwnerID:     ownerID,
+		ParentID:    parentID,
+		Name:        name,
+		ContentType: contentType,
+		Size:        size,
+		SHA256:      hex.EncodeToString(sum[:]),
+		ObjectKey:   key,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+
+	if err := s.objects.Put(ctx, key, bytes.NewReader(data), size, contentType); err != nil {
+		return nil, err
+	}
+	if err := s.files.Create(ctx, file); err != nil {
+		// Do not leave an orphaned object behind.
+		if delErr := s.objects.Delete(ctx, key); delErr != nil {
+			log.Printf("cleanup of object %s failed: %v", key, delErr)
+		}
+		return nil, err
+	}
+
+	return file, nil
+}
+
+func (s *FileService) checkFolder(ctx context.Context, ownerID, parentID string) error {
+	if parentID == "" {
+		return nil
+	}
+	folder, err := s.folders.FindByID(ctx, parentID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return model.ErrParentNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if folder.OwnerID != ownerID {
+		return model.ErrParentNotFound
+	}
+	return nil
+}
+
+func (s *FileService) checkQuota(ctx context.Context, ownerID string, size int64) error {
+	quota, err := s.quota.QuotaBytes(ctx, ownerID)
+	if err != nil {
+		return err
+	}
+	used, err := s.files.UsedBytes(ctx, ownerID)
+	if err != nil {
+		return err
+	}
+	if used+size > quota {
+		return model.ErrQuotaExceeded
+	}
+	return nil
+}
+
+// readLimited reads at most max bytes and fails with ErrFileTooLarge if there is more.
+func readLimited(r io.Reader, max int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > max {
+		return nil, model.ErrFileTooLarge
+	}
+	return data, nil
+}
