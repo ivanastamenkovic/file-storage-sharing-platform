@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"sort"
 	"testing"
 
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
@@ -282,5 +283,41 @@ func TestUploadObjectStoreFailureStoresNoMetadata(t *testing.T) {
 	}
 	if len(fx.files.files) != 0 {
 		t.Error("no metadata must be stored when the content could not be saved")
+	}
+}
+func (s *fakeFileStore) ListByParent(ctx context.Context, ownerID, parentID string) ([]model.File, error) {
+	result := []model.File{}
+	for _, f := range s.files {
+		if f.OwnerID == ownerID && f.ParentID == parentID {
+			result = append(result, *f)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
+	return result, nil
+}
+
+func TestListContentIncludesOnlyOwnFilesOfThatFolder(t *testing.T) {
+	fx := newFileFixture()
+	folder := mustCreate(t, fx.folders, "user-1", "", "Slike")
+	fx.folders.WithFiles(fx.files)
+
+	for _, u := range []struct{ owner, parent, name string }{
+		{"user-1", "", "b.png"},
+		{"user-1", folder.ID, "a.png"},
+		{"user-2", "", "tudji.png"},
+	} {
+		if _, err := fx.upload(u.owner, u.parent, u.name, pngData); err != nil {
+			t.Fatalf("upload %s: %v", u.name, err)
+		}
+	}
+
+	root, err := fx.folders.ListContent(context.Background(), "user-1", "")
+	if err != nil || len(root.Files) != 1 || root.Files[0].Name != "b.png" {
+		t.Fatalf("root: expected only b.png, got %+v, %v", root, err)
+	}
+
+	inside, err := fx.folders.ListContent(context.Background(), "user-1", folder.ID)
+	if err != nil || len(inside.Files) != 1 || inside.Files[0].Name != "a.png" {
+		t.Fatalf("folder: expected only a.png, got %+v, %v", inside, err)
 	}
 }

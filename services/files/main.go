@@ -96,7 +96,7 @@ func main() {
 		log.Fatalf("object store init failed: %v", err)
 	}
 
-	folderService := service.NewFolderService(folderRepo)
+	folderService := service.NewFolderService(folderRepo).WithFiles(fileRepo)
 	fileService := service.NewFileService(fileRepo, folderRepo, objectStore, unlimitedQuota{})
 
 	mux := http.NewServeMux()
