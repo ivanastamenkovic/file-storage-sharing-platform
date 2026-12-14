@@ -1,0 +1,237 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"testing"
+
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
+)
+
+type fakeStore struct {
+	folders  map[string]*model.Folder
+	failWith error
+}
+
+func newFakeStore() *fakeStore {
+	return &fakeStore{folders: map[string]*model.Folder{}}
+}
+
+func (s *fakeStore) Create(ctx context.Context, f *model.Folder) error {
+	if s.failWith != nil {
+		return s.failWith
+	}
+	for _, existing := range s.folders {
+		if existing.OwnerID == f.OwnerID && existing.ParentID == f.ParentID && existing.Name == f.Name {
+			return model.ErrFolderExists
+		}
+	}
+	s.folders[f.ID] = f
+	return nil
+}
+
+func (s *fakeStore) FindByID(ctx context.Context, id string) (*model.Folder, error) {
+	f, ok := s.folders[id]
+	if !ok {
+		return nil, repository.ErrNotFound
+	}
+	return f, nil
+}
+
+func (s *fakeStore) ListByParent(ctx context.Context, ownerID, parentID string) ([]model.Folder, error) {
+	if s.failWith != nil {
+		return nil, s.failWith
+	}
+	result := []model.Folder{}
+	for _, f := range s.folders {
+		if f.OwnerID == ownerID && f.ParentID == parentID {
+			result = append(result, *f)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
+	return result, nil
+}
+
+func mustCreate(t *testing.T, svc *FolderService, owner, parent, name string) *model.Folder {
+	t.Helper()
+	f, err := svc.CreateFolder(context.Background(), owner, parent, name)
+	if err != nil {
+		t.Fatalf("CreateFolder(%q, %q, %q) failed: %v", owner, parent, name, err)
+	}
+	return f
+}
+
+func TestCreateFolderInRoot(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+
+	f := mustCreate(t, svc, "user-1", "", "  Slike  ")
+
+	if f.ID == "" {
+		t.Error("expected ID to be set")
+	}
+	if f.Name != "Slike" {
+		t.Errorf("expected trimmed name, got %q", f.Name)
+	}
+	if f.OwnerID != "user-1" || f.ParentID != "" {
+		t.Errorf("unexpected owner or parent: %+v", f)
+	}
+	if f.CreatedAt.IsZero() || !f.CreatedAt.Equal(f.UpdatedAt) {
+		t.Errorf("unexpected timestamps: %+v", f)
+	}
+}
+
+func TestCreateFolderInSubfolderAndDeepHierarchy(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+
+	parent := ""
+	for i, name := range []string{"A", "B", "C", "D", "E"} {
+		f := mustCreate(t, svc, "user-1", parent, name)
+		if f.ParentID != parent {
+			t.Fatalf("level %d: expected parent %q, got %q", i, parent, f.ParentID)
+		}
+		parent = f.ID
+	}
+}
+
+func TestCreateFolderInForeignParentIsNotFound(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	parent := mustCreate(t, svc, "user-1", "", "Slike")
+
+	_, err := svc.CreateFolder(context.Background(), "user-2", parent.ID, "Test")
+
+	if !errors.Is(err, model.ErrParentNotFound) {
+		t.Fatalf("expected ErrParentNotFound, got %v", err)
+	}
+}
+
+func TestCreateFolderInMissingParentIsNotFound(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+
+	_, err := svc.CreateFolder(context.Background(), "user-1", "does-not-exist", "Test")
+
+	if !errors.Is(err, model.ErrParentNotFound) {
+		t.Fatalf("expected ErrParentNotFound, got %v", err)
+	}
+}
+
+func TestCreateFolderDuplicateNameInSameParent(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	mustCreate(t, svc, "user-1", "", "Slike")
+
+	_, err := svc.CreateFolder(context.Background(), "user-1", "", "Slike")
+
+	if !errors.Is(err, model.ErrFolderExists) {
+		t.Fatalf("expected ErrFolderExists, got %v", err)
+	}
+}
+
+func TestCreateFolderSameNameInDifferentParentsAndOwners(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	a := mustCreate(t, svc, "user-1", "", "A")
+
+	mustCreate(t, svc, "user-1", "", "Slike")
+	mustCreate(t, svc, "user-1", a.ID, "Slike")
+	mustCreate(t, svc, "user-2", "", "Slike")
+}
+
+func TestCreateFolderInvalidNameDoesNotTouchStore(t *testing.T) {
+	store := newFakeStore()
+	svc := NewFolderService(store)
+
+	_, err := svc.CreateFolder(context.Background(), "user-1", "", "a/b")
+
+	var appErr *model.AppError
+	if !errors.As(err, &appErr) || appErr.Code != "INVALID_FOLDER_NAME" {
+		t.Fatalf("expected INVALID_FOLDER_NAME, got %v", err)
+	}
+	if len(store.folders) != 0 {
+		t.Error("store must not be touched when the name is invalid")
+	}
+}
+
+func TestCreateFolderPropagatesStoreError(t *testing.T) {
+	store := newFakeStore()
+	store.failWith = errors.New("db down")
+	svc := NewFolderService(store)
+
+	_, err := svc.CreateFolder(context.Background(), "user-1", "", "Slike")
+
+	if err == nil || err.Error() != "db down" {
+		t.Fatalf("expected store error to be propagated, got %v", err)
+	}
+}
+
+func TestListContentInRoot(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	mustCreate(t, svc, "user-1", "", "B")
+	mustCreate(t, svc, "user-1", "", "A")
+	mustCreate(t, svc, "user-2", "", "Tudji")
+
+	content, err := svc.ListContent(context.Background(), "user-1", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if content.Folder != nil {
+		t.Error("root has no current folder")
+	}
+	if len(content.Folders) != 2 || content.Folders[0].Name != "A" || content.Folders[1].Name != "B" {
+		t.Errorf("expected only own folders A and B, got %+v", content.Folders)
+	}
+	if content.Files == nil || len(content.Files) != 0 {
+		t.Errorf("expected empty, non-nil files, got %#v", content.Files)
+	}
+}
+
+func TestListContentInSubfolderReturnsOnlyDirectChildren(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	parent := mustCreate(t, svc, "user-1", "", "P")
+	child := mustCreate(t, svc, "user-1", parent.ID, "Child")
+	mustCreate(t, svc, "user-1", child.ID, "Grandchild")
+	mustCreate(t, svc, "user-1", "", "Other")
+
+	content, err := svc.ListContent(context.Background(), "user-1", parent.ID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if content.Folder == nil || content.Folder.ID != parent.ID {
+		t.Errorf("expected current folder %q, got %+v", parent.ID, content.Folder)
+	}
+	if len(content.Folders) != 1 || content.Folders[0].Name != "Child" {
+		t.Errorf("expected only direct child, got %+v", content.Folders)
+	}
+}
+
+func TestListContentForeignFolderIsNotFound(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	folder := mustCreate(t, svc, "user-1", "", "Slike")
+
+	_, err := svc.ListContent(context.Background(), "user-2", folder.ID)
+
+	if !errors.Is(err, model.ErrFolderNotFound) {
+		t.Fatalf("expected ErrFolderNotFound, got %v", err)
+	}
+}
+
+func TestListContentMissingFolderIsNotFound(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+
+	_, err := svc.ListContent(context.Background(), "user-1", "does-not-exist")
+
+	if !errors.Is(err, model.ErrFolderNotFound) {
+		t.Fatalf("expected ErrFolderNotFound, got %v", err)
+	}
+}
+
+func TestListContentPropagatesStoreError(t *testing.T) {
+	store := newFakeStore()
+	store.failWith = errors.New("db down")
+	svc := NewFolderService(store)
+
+	_, err := svc.ListContent(context.Background(), "user-1", "")
+
+	if err == nil || err.Error() != "db down" {
+		t.Fatalf("expected store error to be propagated, got %v", err)
+	}
+}
