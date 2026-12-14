@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -71,4 +72,20 @@ func (r *FolderRepository) ListByParent(ctx context.Context, ownerID, parentID s
 		return nil, err
 	}
 	return folders, nil
+}
+func (r *FolderRepository) UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error {
+	res, err := r.coll.UpdateOne(ctx,
+		bson.M{"_id": id},
+		bson.M{"$set": bson.M{"name": name, "updated_at": updatedAt}},
+	)
+	if mongo.IsDuplicateKeyError(err) {
+		return model.ErrFolderExists
+	}
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

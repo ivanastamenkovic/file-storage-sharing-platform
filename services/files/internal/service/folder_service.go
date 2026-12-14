@@ -15,6 +15,7 @@ type FolderStore interface {
 	Create(ctx context.Context, f *model.Folder) error
 	FindByID(ctx context.Context, id string) (*model.Folder, error)
 	ListByParent(ctx context.Context, ownerID, parentID string) ([]model.Folder, error)
+	UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error
 }
 
 type FolderService struct {
@@ -89,4 +90,39 @@ func (s *FolderService) ListContent(ctx context.Context, ownerID, folderID strin
 	}
 
 	return &FolderContent{Folder: current, Folders: folders, Files: []any{}}, nil
+}
+
+func (s *FolderService) RenameFolder(ctx context.Context, ownerID, folderID, name string) (*model.Folder, error) {
+	name, err := model.ValidateFolderName(name)
+	if err != nil {
+		return nil, err
+	}
+
+	folder, err := s.store.FindByID(ctx, folderID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, model.ErrFolderNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if folder.OwnerID != ownerID {
+		return nil, model.ErrFolderNotFound
+	}
+
+	if folder.Name == name {
+		return folder, nil
+	}
+
+	now := time.Now().UTC()
+	if err := s.store.UpdateName(ctx, folderID, name, now); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, model.ErrFolderNotFound
+		}
+		return nil, err
+	}
+
+	updated := *folder
+	updated.Name = name
+	updated.UpdatedAt = now
+	return &updated, nil
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sort"
 	"testing"
+	"time"
 
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
@@ -233,5 +234,98 @@ func TestListContentPropagatesStoreError(t *testing.T) {
 
 	if err == nil || err.Error() != "db down" {
 		t.Fatalf("expected store error to be propagated, got %v", err)
+	}
+}
+func (s *fakeStore) UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error {
+	if s.failWith != nil {
+		return s.failWith
+	}
+	target, ok := s.folders[id]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	for _, other := range s.folders {
+		if other.ID != id && other.OwnerID == target.OwnerID && other.ParentID == target.ParentID && other.Name == name {
+			return model.ErrFolderExists
+		}
+	}
+	target.Name = name
+	target.UpdatedAt = updatedAt
+	return nil
+}
+
+func TestRenameFolder(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	f := mustCreate(t, svc, "user-1", "", "Stari")
+
+	got, err := svc.RenameFolder(context.Background(), "user-1", f.ID, "  Novi  ")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.ID != f.ID || got.Name != "Novi" {
+		t.Errorf("unexpected folder: %+v", got)
+	}
+	if got.UpdatedAt.Before(got.CreatedAt) {
+		t.Errorf("updatedAt must not be before createdAt: %+v", got)
+	}
+}
+
+func TestRenameFolderToSameNameIsNoOp(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	f := mustCreate(t, svc, "user-1", "", "Slike")
+
+	got, err := svc.RenameFolder(context.Background(), "user-1", f.ID, "Slike")
+	if err != nil || got.Name != "Slike" {
+		t.Fatalf("expected no-op rename, got %v, %+v", err, got)
+	}
+}
+
+func TestRenameFolderToExistingSiblingNameIsConflict(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	mustCreate(t, svc, "user-1", "", "A")
+	b := mustCreate(t, svc, "user-1", "", "B")
+
+	_, err := svc.RenameFolder(context.Background(), "user-1", b.ID, "A")
+
+	if !errors.Is(err, model.ErrFolderExists) {
+		t.Fatalf("expected ErrFolderExists, got %v", err)
+	}
+}
+
+func TestRenameFolderToNameUsedInOtherParentIsAllowed(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	a := mustCreate(t, svc, "user-1", "", "A")
+	mustCreate(t, svc, "user-1", "", "Slike")
+	inner := mustCreate(t, svc, "user-1", a.ID, "Drugo")
+
+	if _, err := svc.RenameFolder(context.Background(), "user-1", inner.ID, "Slike"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestRenameForeignOrMissingFolderIsNotFound(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	f := mustCreate(t, svc, "user-1", "", "Slike")
+
+	_, err := svc.RenameFolder(context.Background(), "user-2", f.ID, "Hack")
+	if !errors.Is(err, model.ErrFolderNotFound) {
+		t.Fatalf("foreign folder: expected ErrFolderNotFound, got %v", err)
+	}
+
+	_, err = svc.RenameFolder(context.Background(), "user-1", "does-not-exist", "X")
+	if !errors.Is(err, model.ErrFolderNotFound) {
+		t.Fatalf("missing folder: expected ErrFolderNotFound, got %v", err)
+	}
+}
+
+func TestRenameFolderInvalidName(t *testing.T) {
+	svc := NewFolderService(newFakeStore())
+	f := mustCreate(t, svc, "user-1", "", "Slike")
+
+	_, err := svc.RenameFolder(context.Background(), "user-1", f.ID, "a/b")
+
+	var appErr *model.AppError
+	if !errors.As(err, &appErr) || appErr.Code != "INVALID_FOLDER_NAME" {
+		t.Fatalf("expected INVALID_FOLDER_NAME, got %v", err)
 	}
 }
