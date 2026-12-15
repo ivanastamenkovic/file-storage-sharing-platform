@@ -579,3 +579,24 @@ a {
 .btn.secondary:hover:not(:disabled) {
   background: #f0f2f6;
 }
+.list-heading {
+  margin: 24px 0 0;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.upload-hint {
+  margin: 0;
+  font-size: 13px;
+}

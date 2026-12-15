@@ -10,7 +10,9 @@ export class ApiError extends Error {
 
 async function requestJSON(url, { method = 'GET', body, token } = {}, fallbackMessage) {
   const headers = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // A FormData body gets its Content-Type (with the boundary) from the browser.
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
 
   let res
@@ -18,8 +20,8 @@ async function requestJSON(url, { method = 'GET', body, token } = {}, fallbackMe
     res = await fetch(url, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+    })  
   } catch {
     throw new ApiError('Could not reach the server, check your connection')
   }
@@ -120,5 +122,15 @@ export function renameFolder(token, folderId, name) {
     `/api/files/folders/${encodeURIComponent(folderId)}`,
     { method: 'PATCH', body: { name }, token },
     'Could not rename the folder',
+  )
+}
+export function uploadFile(token, file, parentId) {
+  const form = new FormData()
+  form.append('parentId', parentId || '')
+  form.append('file', file)
+  return requestJSON(
+    '/api/files/files',
+    { method: 'POST', body: form, token },
+    'Could not upload the file',
   )
 }
