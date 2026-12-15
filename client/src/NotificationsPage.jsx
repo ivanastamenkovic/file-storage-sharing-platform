@@ -44,12 +44,6 @@ export default function NotificationsPage({ onSessionExpired }) {
 
   return (
     <section>
-      <div className="section-header">
-        <h2>Notifications</h2>
-        <button onClick={load} disabled={loading}>
-          Refresh
-        </button>
-      </div>
 
       {loading && <p className="muted">Loading notifications...</p>}
 

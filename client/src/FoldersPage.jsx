@@ -211,13 +211,6 @@ export default function FoldersPage({ onSessionExpired }) {
         </a>
       )}
 
-      <div className="section-header">
-        <h2 className="folder-title">{current ? current.name : 'My files'}</h2>
-        <button className="btn secondary" onClick={load} disabled={loading}>
-          Refresh
-        </button>
-      </div>
-
       {loadError && (
         <p className="error" role="alert">
           {loadError}
