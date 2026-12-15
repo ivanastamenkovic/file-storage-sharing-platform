@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createFolder, fetchFolderContent, renameFolder, uploadFile } from './api'
+import { createFolder, deleteFile, fetchFolderContent, renameFolder, uploadFile } from './api'
 import { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatSize, validateFile } from './fileRules'
 import { validateFolderName } from './folderRules'
 import { clearSession, getSession } from './session'
@@ -27,6 +27,8 @@ export default function FoldersPage({ onSessionExpired }) {
   const [renameValue, setRenameValue] = useState('')
   const [renameError, setRenameError] = useState(null)
   const [renaming, setRenaming] = useState(false)
+
+  const [deleteError, setDeleteError] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -127,6 +129,29 @@ export default function FoldersPage({ onSessionExpired }) {
       }
     } finally {
       setUploading(false)
+    }
+  }
+
+  async function handleDelete(file) {
+    if (!window.confirm(`Delete "${file.name}"? This cannot be undone.`)) return
+
+    const session = getSession()
+    if (!session) {
+      onSessionExpired?.()
+      return
+    }
+
+    setDeleteError(null)
+    try {
+      await deleteFile(session.token, file.id)
+      await load()
+    } catch (err) {
+      if (err.status === 401) {
+        clearSession()
+        onSessionExpired?.()
+      } else {
+        setDeleteError(err.message)
+      }
     }
   }
 
@@ -302,6 +327,11 @@ export default function FoldersPage({ onSessionExpired }) {
       {content && content.files.length > 0 && (
         <>
           <h3 className="list-heading">Files</h3>
+          {deleteError && (
+            <p className="field-error" role="alert">
+              {deleteError}
+            </p>
+          )}
           <ul className="folder-list">
             {content.files.map((file) => (
               <li key={file.id} className="folder-item">
@@ -312,6 +342,9 @@ export default function FoldersPage({ onSessionExpired }) {
                 <time className="folder-meta" dateTime={file.updatedAt}>
                   {new Date(file.updatedAt).toLocaleDateString()}
                 </time>
+                <button type="button" className="link-button" onClick={() => handleDelete(file)}>
+                  Delete
+                </button>
               </li>
             ))}
           </ul>

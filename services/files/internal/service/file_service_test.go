@@ -10,6 +10,8 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
+
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/storage"
 )
@@ -40,6 +42,21 @@ func (s *fakeFileStore) UsedBytes(ctx context.Context, ownerID string) (int64, e
 		}
 	}
 	return total, nil
+}
+func (s *fakeFileStore) FindByID(ctx context.Context, id string) (*model.File, error) {
+	f, ok := s.files[id]
+	if !ok {
+		return nil, repository.ErrNotFound
+	}
+	return f, nil
+}
+
+func (s *fakeFileStore) Delete(ctx context.Context, id string) error {
+	if _, ok := s.files[id]; !ok {
+		return repository.ErrNotFound
+	}
+	delete(s.files, id)
+	return nil
 }
 
 type fakeObjects struct {
@@ -319,5 +336,53 @@ func TestListContentIncludesOnlyOwnFilesOfThatFolder(t *testing.T) {
 	inside, err := fx.folders.ListContent(context.Background(), "user-1", folder.ID)
 	if err != nil || len(inside.Files) != 1 || inside.Files[0].Name != "a.png" {
 		t.Fatalf("folder: expected only a.png, got %+v, %v", inside, err)
+	}
+}
+func TestDeleteRemovesMetadataContentAndFreesQuota(t *testing.T) {
+	fx := newFileFixture()
+	ctx := context.Background()
+
+	file, err := fx.upload("user-1", "", "beleska.txt", []byte("zdravo"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if err := fx.svc.Delete(ctx, "user-1", file.ID); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if _, ok := fx.files.files[file.ID]; ok {
+		t.Error("metadata should be removed")
+	}
+	if _, ok := fx.objects.data[file.ObjectKey]; ok {
+		t.Error("object content should be removed")
+	}
+	used, _ := fx.files.UsedBytes(ctx, "user-1")
+	if used != 0 {
+		t.Errorf("used bytes = %d, want 0", used)
+	}
+	// The name is free again.
+	if _, err := fx.upload("user-1", "", "beleska.txt", []byte("opet")); err != nil {
+		t.Errorf("name should be reusable after delete: %v", err)
+	}
+}
+
+func TestDeleteOfForeignOrMissingFileIsNotFound(t *testing.T) {
+	fx := newFileFixture()
+	ctx := context.Background()
+
+	file, err := fx.upload("user-1", "", "tajna.txt", []byte("tajna"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if err := fx.svc.Delete(ctx, "user-2", file.ID); err != model.ErrFileNotFound {
+		t.Errorf("foreign file: got %v, want ErrFileNotFound", err)
+	}
+	if _, ok := fx.files.files[file.ID]; !ok {
+		t.Error("another user's delete must not remove the file")
+	}
+	if err := fx.svc.Delete(ctx, "user-1", "nepostojeci-id"); err != model.ErrFileNotFound {
+		t.Errorf("missing file: got %v, want ErrFileNotFound", err)
 	}
 }

@@ -134,3 +134,10 @@ export function uploadFile(token, file, parentId) {
     'Could not upload the file',
   )
 }
+export function deleteFile(token, fileId) {
+  return requestJSON(
+    `/api/files/files/${encodeURIComponent(fileId)}`,
+    { method: 'DELETE', token },
+    'Could not delete the file',
+  )
+}
