@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
-import { createFolder, fetchFolderContent, renameFolder } from './api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createFolder, fetchFolderContent, renameFolder, uploadFile } from './api'
+import { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatSize, validateFile } from './fileRules'
 import { validateFolderName } from './folderRules'
 import { clearSession, getSession } from './session'
 
@@ -9,6 +10,7 @@ function currentFolderId() {
 
 export default function FoldersPage({ onSessionExpired }) {
   const folderId = currentFolderId()
+  const fileInput = useRef(null)
 
   const [content, setContent] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -17,6 +19,9 @@ export default function FoldersPage({ onSessionExpired }) {
   const [newName, setNewName] = useState('')
   const [createError, setCreateError] = useState(null)
   const [creating, setCreating] = useState(false)
+
+  const [uploadError, setUploadError] = useState(null)
+  const [uploading, setUploading] = useState(false)
 
   const [renamingId, setRenamingId] = useState(null)
   const [renameValue, setRenameValue] = useState('')
@@ -36,7 +41,11 @@ export default function FoldersPage({ onSessionExpired }) {
 
     try {
       const data = await fetchFolderContent(session.token, folderId)
-      setContent({ folder: data.folder ?? null, folders: data.folders ?? [] })
+      setContent({
+        folder: data.folder ?? null,
+        folders: data.folders ?? [],
+        files: data.files ?? [],
+      })
     } catch (err) {
       if (err.status === 401) {
         clearSession()
@@ -87,6 +96,40 @@ export default function FoldersPage({ onSessionExpired }) {
     }
   }
 
+  async function handleUpload(event) {
+    event.preventDefault()
+
+    const file = fileInput.current?.files?.[0]
+    const problem = validateFile(file)
+    if (problem) {
+      setUploadError(problem)
+      return
+    }
+
+    const session = getSession()
+    if (!session) {
+      onSessionExpired?.()
+      return
+    }
+
+    setUploading(true)
+    setUploadError(null)
+    try {
+      await uploadFile(session.token, file, folderId)
+      fileInput.current.value = ''
+      await load()
+    } catch (err) {
+      if (err.status === 401) {
+        clearSession()
+        onSessionExpired?.()
+      } else {
+        setUploadError(err.message)
+      }
+    } finally {
+      setUploading(false)
+    }
+  }
+
   function startRename(folder) {
     setRenamingId(folder.id)
     setRenameValue(folder.name)
@@ -133,6 +176,7 @@ export default function FoldersPage({ onSessionExpired }) {
 
   const current = content?.folder
   const backHref = current?.parentId ? `/files?folder=${encodeURIComponent(current.parentId)}` : '/files'
+  const isEmpty = content && content.folders.length === 0 && content.files.length === 0
 
   return (
     <section>
@@ -156,76 +200,122 @@ export default function FoldersPage({ onSessionExpired }) {
       )}
 
       {content && (
-        <form className="folder-form" onSubmit={handleCreate} noValidate>
-          <div className="field">
-            <input
-              aria-label="New folder name"
-              placeholder="New folder name"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              aria-invalid={createError ? 'true' : undefined}
-            />
-            {createError && (
-              <p className="field-error" role="alert">
-                {createError}
+        <>
+          <form className="folder-form" onSubmit={handleCreate} noValidate>
+            <div className="field">
+              <input
+                aria-label="New folder name"
+                placeholder="New folder name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                aria-invalid={createError ? 'true' : undefined}
+              />
+              {createError && (
+                <p className="field-error" role="alert">
+                  {createError}
+                </p>
+              )}
+            </div>
+            <button className="btn primary" type="submit" disabled={creating}>
+              {creating && <span className="spinner" aria-hidden="true" />}
+              Create folder
+            </button>
+          </form>
+
+          <form className="folder-form" onSubmit={handleUpload} noValidate>
+            <div className="field">
+              <input
+                ref={fileInput}
+                type="file"
+                aria-label="File to upload"
+                accept={ALLOWED_EXTENSIONS.join(',')}
+                aria-invalid={uploadError ? 'true' : undefined}
+              />
+              {uploadError && (
+                <p className="field-error" role="alert">
+                  {uploadError}
+                </p>
+              )}
+              <p className="muted upload-hint">
+                Allowed: {ALLOWED_EXTENSIONS.join(', ')} &middot; up to {formatSize(MAX_FILE_SIZE)}
               </p>
-            )}
-          </div>
-          <button className="btn primary" type="submit" disabled={creating}>
-            {creating && <span className="spinner" aria-hidden="true" />}
-            Create folder
-          </button>
-        </form>
+            </div>
+            <button className="btn primary" type="submit" disabled={uploading}>
+              {uploading && <span className="spinner" aria-hidden="true" />}
+              Upload
+            </button>
+          </form>
+        </>
       )}
 
-      {loading && !content && <p className="muted">Loading folders...</p>}
+      {loading && !content && <p className="muted">Loading...</p>}
 
-      {content && content.folders.length === 0 && (
-        <p className="empty">This folder has no subfolders yet.</p>
-      )}
+      {isEmpty && <p className="empty">This folder is empty.</p>}
 
       {content && content.folders.length > 0 && (
-        <ul className="folder-list">
-          {content.folders.map((folder) => (
-            <li key={folder.id} className="folder-item">
-              {renamingId === folder.id ? (
-                <form className="folder-rename" onSubmit={handleRename} noValidate>
-                  <input
-                    aria-label={`New name for ${folder.name}`}
-                    value={renameValue}
-                    onChange={(e) => setRenameValue(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Escape' && cancelRename()}
-                    aria-invalid={renameError ? 'true' : undefined}
-                    autoFocus
-                  />
-                  <button className="btn primary" type="submit" disabled={renaming}>
-                    Save
-                  </button>
-                  <button className="btn secondary" type="button" onClick={cancelRename}>
-                    Cancel
-                  </button>
-                  {renameError && (
-                    <p className="field-error" role="alert">
-                      {renameError}
-                    </p>
-                  )}
-                </form>
-              ) : (
-                <>
-                  <a className="folder-name" href={`/files?folder=${encodeURIComponent(folder.id)}`}>
-                    {folder.name}
-                  </a>
-                  <time className="folder-meta" dateTime={folder.updatedAt}>
-                    {new Date(folder.updatedAt).toLocaleDateString()}
-                  </time>
-                  <button type="button" className="link-button" onClick={() => startRename(folder)}>
-                    Rename
-                  </button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+        <>
+          <h3 className="list-heading">Folders</h3>
+          <ul className="folder-list">
+            {content.folders.map((folder) => (
+              <li key={folder.id} className="folder-item">
+                {renamingId === folder.id ? (
+                  <form className="folder-rename" onSubmit={handleRename} noValidate>
+                    <input
+                      aria-label={`New name for ${folder.name}`}
+                      value={renameValue}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Escape' && cancelRename()}
+                      aria-invalid={renameError ? 'true' : undefined}
+                      autoFocus
+                    />
+                    <button className="btn primary" type="submit" disabled={renaming}>
+                      Save
+                    </button>
+                    <button className="btn secondary" type="button" onClick={cancelRename}>
+                      Cancel
+                    </button>
+                    {renameError && (
+                      <p className="field-error" role="alert">
+                        {renameError}
+                      </p>
+                    )}
+                  </form>
+                ) : (
+                  <>
+                    <a className="folder-name" href={`/files?folder=${encodeURIComponent(folder.id)}`}>
+                      {folder.name}
+                    </a>
+                    <time className="folder-meta" dateTime={folder.updatedAt}>
+                      {new Date(folder.updatedAt).toLocaleDateString()}
+                    </time>
+                    <button type="button" className="link-button" onClick={() => startRename(folder)}>
+                      Rename
+                    </button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {content && content.files.length > 0 && (
+        <>
+          <h3 className="list-heading">Files</h3>
+          <ul className="folder-list">
+            {content.files.map((file) => (
+              <li key={file.id} className="folder-item">
+                <span className="file-name" title={file.name}>
+                  {file.name}
+                </span>
+                <span className="folder-meta">{formatSize(file.size)}</span>
+                <time className="folder-meta" dateTime={file.updatedAt}>
+                  {new Date(file.updatedAt).toLocaleDateString()}
+                </time>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   )
