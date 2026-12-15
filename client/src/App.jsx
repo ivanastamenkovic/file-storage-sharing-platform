@@ -23,7 +23,7 @@ const ROUTES = {
   '/reset-password': ResetPasswordPage,
   '/request-magic-link': MagicLinkRequestPage,
   '/magic-link': MagicLinkPage,
-  '/files': FoldersPage,
+  '/notifications': NotificationsPage,
   [CHANGE_PASSWORD_PATH]: ChangePasswordPage,
 }
 
@@ -50,7 +50,7 @@ export default function App() {
   const path = window.location.pathname
   const session = getSession()
   const passwordExpired = Boolean(session?.mustChangePassword)
-  const Page = passwordExpired ? ChangePasswordPage : (ROUTES[path] ?? NotificationsPage)
+  const Page = passwordExpired ? ChangePasswordPage : (ROUTES[path] ?? FoldersPage)
 
   if (passwordExpired && path !== CHANGE_PASSWORD_PATH) {
     window.history.replaceState(null, '', CHANGE_PASSWORD_PATH)
@@ -60,8 +60,8 @@ export default function App() {
     ? []
     : session
     ? [
-        { href: '/files', label: 'Files' },
-        { href: '/', label: 'Notifications' },
+        { href: '/', label: 'Files' },
+        { href: '/notifications', label: 'Notifications' },
         { href: CHANGE_PASSWORD_PATH, label: 'Change password' },
       ]
     : [
