@@ -20,6 +20,8 @@ import (
 type FileStore interface {
 	Create(ctx context.Context, f *model.File) error
 	UsedBytes(ctx context.Context, ownerID string) (int64, error)
+	FindByID(ctx context.Context, id string) (*model.File, error)
+	Delete(ctx context.Context, id string) error
 }
 
 // FolderLookup is what the file service needs to know about folders.
@@ -154,4 +156,33 @@ func readLimited(r io.Reader, max int64) ([]byte, error) {
 		return nil, model.ErrFileTooLarge
 	}
 	return data, nil
+}
+
+// Delete removes a file the user owns. A file that is missing or belongs to someone
+// else gives the same FILE_NOT_FOUND, so ids of other users cannot be probed.
+func (s *FileService) Delete(ctx context.Context, ownerID, fileID string) error {
+	file, err := s.files.FindByID(ctx, fileID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return model.ErrFileNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if file.OwnerID != ownerID {
+		return model.ErrFileNotFound
+	}
+
+	if err := s.files.Delete(ctx, fileID); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return model.ErrFileNotFound
+		}
+		return err
+	}
+
+	// Metadata is gone, so the file is already deleted for the user. A failure here
+	// only leaves an unused object behind, which we log instead of failing the request.
+	if err := s.objects.Delete(ctx, file.ObjectKey); err != nil {
+		log.Printf("could not delete object %s of file %s: %v", file.ObjectKey, fileID, err)
+	}
+	return nil
 }

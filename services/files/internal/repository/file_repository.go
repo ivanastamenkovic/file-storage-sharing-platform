@@ -98,3 +98,13 @@ func (r *FileRepository) UsedBytes(ctx context.Context, ownerID string) (int64, 
 	}
 	return result[0].Total, nil
 }
+func (r *FileRepository) Delete(ctx context.Context, id string) error {
+	res, err := r.coll.DeleteOne(ctx, bson.M{"_id": id})
+	if err != nil {
+		return err
+	}
+	if res.DeletedCount == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
