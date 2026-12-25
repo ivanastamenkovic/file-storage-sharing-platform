@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"encoding/json"
 
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/service"
@@ -19,6 +20,7 @@ func NewFileHandler(svc *service.FileService) *FileHandler {
 func (h *FileHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /files", h.Upload)
 	mux.HandleFunc("DELETE /files/{id}", h.Delete)
+	mux.HandleFunc("PATCH /files/{id}", h.Rename)
 }
 
 // Upload expects multipart/form-data with a "file" part and an optional "parentId" field.
@@ -56,6 +58,29 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusCreated, file)
 }
+
+func (h *FileHandler) Rename(w http.ResponseWriter, r *http.Request) {
+	ownerID := userID(r)
+	if ownerID == "" {
+		writeError(w, model.ErrUnauthorized)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, model.ErrInvalidRequest)
+		return
+	}
+	file, err := h.svc.Rename(r.Context(), ownerID, r.PathValue("id"), req.Name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, file)
+}
+
 func (h *FileHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	ownerID := userID(r)
 	if ownerID == "" {
