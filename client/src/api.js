@@ -134,6 +134,15 @@ export function uploadFile(token, file, parentId) {
     'Could not upload the file',
   )
 }
+
+export function renameFile(token, fileId, name) {
+  return requestJSON(
+    `/api/files/files/${encodeURIComponent(fileId)}`,
+    { method: 'PATCH', body: { name }, token },
+    'Could not rename the file',
+  )
+}
+
 export function deleteFile(token, fileId) {
   return requestJSON(
     `/api/files/files/${encodeURIComponent(fileId)}`,
