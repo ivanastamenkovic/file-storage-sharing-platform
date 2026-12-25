@@ -152,6 +152,27 @@ export function renameFile(token, fileId, name) {
   )
 }
 
+export async function downloadFile(token, fileId) {
+  let res
+  try {
+    res = await fetch(`/api/files/files/${encodeURIComponent(fileId)}/download`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch {
+    throw new ApiError('Could not reach the server, check your connection')
+  }
+
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    throw new ApiError(data?.message || 'Could not download the file', {
+      status: res.status,
+      code: data?.error,
+      body: data,
+    })
+  }
+  return res.blob()
+}
+
 export function deleteFile(token, fileId) {
   return requestJSON(
     `/api/files/files/${encodeURIComponent(fileId)}`,

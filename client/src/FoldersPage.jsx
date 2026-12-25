@@ -7,6 +7,7 @@ import {
   renameFile,
   renameFolder,
   uploadFile,
+  downloadFile,
 } from './api'
 import { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatSize, validateFile } from './fileRules'
 import { validateFolderName, validateName } from './folderRules'
@@ -35,6 +36,8 @@ export default function FoldersPage({ onSessionExpired }) {
   const [renameValue, setRenameValue] = useState('')
   const [renameError, setRenameError] = useState(null)
   const [renaming, setRenaming] = useState(false)
+
+  const [downloadError, setDownloadError] = useState(null)
 
   const [deleteError, setDeleteError] = useState(null)
 
@@ -139,6 +142,34 @@ export default function FoldersPage({ onSessionExpired }) {
       setUploading(false)
     }
   }
+
+  async function handleDownload(file) {
+  const session = getSession()
+  if (!session) {
+    onSessionExpired?.()
+    return
+  }
+
+  setDownloadError(null)
+  try {
+    const blob = await downloadFile(session.token, file.id)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = file.name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 0)
+  } catch (err) {
+    if (err.status === 401) {
+      clearSession()
+      onSessionExpired?.()
+    } else {
+      setDownloadError(err.message)
+    }
+  }
+}
 
   async function handleDelete(file) {
     if (!window.confirm(`Delete "${file.name}"? This cannot be undone.`)) return
@@ -367,6 +398,12 @@ export default function FoldersPage({ onSessionExpired }) {
         </>
       )}
 
+      {downloadError && (
+        <p className="field-error" role="alert">
+          {downloadError}
+          </p>
+        )}
+
       {content && content.files.length > 0 && (
         <>
           <h3 className="list-heading">Files</h3>
@@ -385,6 +422,9 @@ export default function FoldersPage({ onSessionExpired }) {
                     <time className="folder-meta" dateTime={file.updatedAt}>
                       {new Date(file.updatedAt).toLocaleDateString()}
                     </time>
+                    <button type="button" className="link-button" onClick={() => handleDownload(file)}>
+                      Download
+                    </button>
                     <button type="button" className="link-button" onClick={() => startRename(file)}>
                       Rename
                     </button>
