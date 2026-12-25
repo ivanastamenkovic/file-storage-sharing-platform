@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createFolder, deleteFile, fetchFolderContent, renameFolder, uploadFile } from './api'
+import {
+  createFolder,
+  deleteFile,
+  fetchFolderContent,
+  renameFile,
+  renameFolder,
+  uploadFile,
+} from './api'
 import { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatSize, validateFile } from './fileRules'
-import { validateFolderName } from './folderRules'
+import { validateFolderName, validateName } from './folderRules'
 import { clearSession, getSession } from './session'
 
 function currentFolderId() {
@@ -155,9 +162,9 @@ export default function FoldersPage({ onSessionExpired }) {
     }
   }
 
-  function startRename(folder) {
-    setRenamingId(folder.id)
-    setRenameValue(folder.name)
+  function startRename(item) {
+    setRenamingId(item.id)
+    setRenameValue(item.name)
     setRenameError(null)
   }
 
@@ -169,7 +176,8 @@ export default function FoldersPage({ onSessionExpired }) {
   async function handleRename(event) {
     event.preventDefault()
 
-    const problem = validateFolderName(renameValue)
+    const isFile = content.files.some((f) => f.id === renamingId)
+    const problem = isFile ? validateName(renameValue, 'File') : validateFolderName(renameValue)
     if (problem) {
       setRenameError(problem)
       return
@@ -184,7 +192,8 @@ export default function FoldersPage({ onSessionExpired }) {
     setRenaming(true)
     setRenameError(null)
     try {
-      await renameFolder(session.token, renamingId, renameValue.trim())
+      const rename = isFile ? renameFile : renameFolder
+      await rename(session.token, renamingId, renameValue.trim())
       setRenamingId(null)
       await load()
     } catch (err) {
@@ -197,6 +206,32 @@ export default function FoldersPage({ onSessionExpired }) {
     } finally {
       setRenaming(false)
     }
+  }
+
+  function renderRenameForm(name) {
+    return (
+      <form className="folder-rename" onSubmit={handleRename} noValidate>
+        <input
+          aria-label={`New name for ${name}`}
+          value={renameValue}
+          onChange={(e) => setRenameValue(e.target.value)}
+          onKeyDown={(e) => e.key === 'Escape' && cancelRename()}
+          aria-invalid={renameError ? 'true' : undefined}
+          autoFocus
+        />
+        <button className="btn primary" type="submit" disabled={renaming}>
+          Save
+        </button>
+        <button className="btn secondary" type="button" onClick={cancelRename}>
+          Cancel
+        </button>
+        {renameError && (
+          <p className="field-error" role="alert">
+            {renameError}
+          </p>
+        )}
+      </form>
+    )
   }
 
   const current = content?.folder
@@ -277,27 +312,7 @@ export default function FoldersPage({ onSessionExpired }) {
             {content.folders.map((folder) => (
               <li key={folder.id} className="folder-item">
                 {renamingId === folder.id ? (
-                  <form className="folder-rename" onSubmit={handleRename} noValidate>
-                    <input
-                      aria-label={`New name for ${folder.name}`}
-                      value={renameValue}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Escape' && cancelRename()}
-                      aria-invalid={renameError ? 'true' : undefined}
-                      autoFocus
-                    />
-                    <button className="btn primary" type="submit" disabled={renaming}>
-                      Save
-                    </button>
-                    <button className="btn secondary" type="button" onClick={cancelRename}>
-                      Cancel
-                    </button>
-                    {renameError && (
-                      <p className="field-error" role="alert">
-                        {renameError}
-                      </p>
-                    )}
-                  </form>
+                  renderRenameForm(folder.name)
                 ) : (
                   <>
                     <a className="folder-name" href={`/files?folder=${encodeURIComponent(folder.id)}`}>
@@ -328,16 +343,25 @@ export default function FoldersPage({ onSessionExpired }) {
           <ul className="folder-list">
             {content.files.map((file) => (
               <li key={file.id} className="folder-item">
-                <span className="file-name" title={file.name}>
-                  {file.name}
-                </span>
-                <span className="folder-meta">{formatSize(file.size)}</span>
-                <time className="folder-meta" dateTime={file.updatedAt}>
-                  {new Date(file.updatedAt).toLocaleDateString()}
-                </time>
-                <button type="button" className="link-button" onClick={() => handleDelete(file)}>
-                  Delete
-                </button>
+                {renamingId === file.id ? (
+                  renderRenameForm(file.name)
+                ) : (
+                  <>
+                    <span className="file-name" title={file.name}>
+                      {file.name}
+                    </span>
+                    <span className="folder-meta">{formatSize(file.size)}</span>
+                    <time className="folder-meta" dateTime={file.updatedAt}>
+                      {new Date(file.updatedAt).toLocaleDateString()}
+                    </time>
+                    <button type="button" className="link-button" onClick={() => startRename(file)}>
+                      Rename
+                    </button>
+                    <button type="button" className="link-button" onClick={() => handleDelete(file)}>
+                      Delete
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>
