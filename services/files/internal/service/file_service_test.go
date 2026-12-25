@@ -303,6 +303,7 @@ func TestUploadObjectStoreFailureStoresNoMetadata(t *testing.T) {
 		t.Error("no metadata must be stored when the content could not be saved")
 	}
 }
+
 func (s *fakeFileStore) ListByParent(ctx context.Context, ownerID, parentID string) ([]model.File, error) {
 	result := []model.File{}
 	for _, f := range s.files {
@@ -353,6 +354,51 @@ func (s *fakeFileStore) UpdateName(ctx context.Context, id, name string, updated
 	f.Name = name
 	f.UpdatedAt = updatedAt
 	return nil
+}
+
+func TestDownloadOwnFile(t *testing.T) {
+	fx := newFileFixture()
+	uploaded, err := fx.upload("user-1", "", "beleska.txt", []byte("zdravo"))
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+
+	file, content, err := fx.svc.Download(context.Background(), "user-1", uploaded.ID)
+	if err != nil {
+		t.Fatalf("download: %v", err)
+	}
+	defer content.Close()
+
+	data, err := io.ReadAll(content)
+	if err != nil || string(data) != "zdravo" || file.Name != "beleska.txt" {
+		t.Fatalf("unexpected result: %q, %q, %v", file.Name, data, err)
+	}
+}
+
+func TestDownloadForeignFileIsNotFound(t *testing.T) {
+	fx := newFileFixture()
+	uploaded, err := fx.upload("user-1", "", "tajna.txt", []byte("tajna"))
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+
+	_, _, err = fx.svc.Download(context.Background(), "user-2", uploaded.ID)
+	if err != model.ErrFileNotFound {
+		t.Fatalf("got %v, want ErrFileNotFound", err)
+	}
+}
+
+func TestDownloadWithMissingObjectFails(t *testing.T) {
+	fx := newFileFixture()
+	uploaded, err := fx.upload("user-1", "", "beleska.txt", []byte("zdravo"))
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	delete(fx.objects.data, uploaded.ObjectKey)
+
+	if _, _, err := fx.svc.Download(context.Background(), "user-1", uploaded.ID); err == nil {
+		t.Fatal("expected an error")
+	}
 }
 
 func TestDeleteRemovesMetadataContentAndFreesQuota(t *testing.T) {
