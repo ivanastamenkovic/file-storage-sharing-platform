@@ -21,7 +21,7 @@ type FileStore interface {
 	Create(ctx context.Context, f *model.File) error
 	UsedBytes(ctx context.Context, ownerID string) (int64, error)
 	FindByID(ctx context.Context, id string) (*model.File, error)
-	UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error,
+	UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error
 	Delete(ctx context.Context, id string) error
 }
 
