@@ -159,6 +159,34 @@ func readLimited(r io.Reader, max int64) ([]byte, error) {
 	return data, nil
 }
 
+func (s *FileService) findAccessible(ctx context.Context, userID, fileID string) (*model.File, error) {
+	file, err := s.files.FindByID(ctx, fileID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, model.ErrFileNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if file.OwnerID != userID {
+		log.Printf("access denied: user %q, file %q", userID, fileID)
+		return nil, model.ErrFileNotFound
+	}
+	return file, nil
+}
+
+func (s *FileService) Download(ctx context.Context, userID, fileID string) (*model.File, io.ReadCloser, error) {
+	file, err := s.findAccessible(ctx, userID, fileID)
+	if err != nil {
+		return nil, nil, err
+	}
+	content, err := s.objects.Get(ctx, file.ObjectKey)
+	if err != nil {
+		log.Printf("could not read object %s of file %s: %v", file.ObjectKey, fileID, err)
+		return nil, nil, err
+	}
+	return file, content, nil
+}
+
 func (s *FileService) Rename(ctx context.Context, ownerID, fileID, name string) (*model.File, error) {
 	name, err := model.ValidateFileName(name)
 	if err != nil {
