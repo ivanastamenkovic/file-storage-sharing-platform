@@ -4,6 +4,10 @@ import (
 	"errors"
 	"net/http"
 	"encoding/json"
+	"io"
+	"log"
+	"mime"
+	"strconv"
 
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/service"
@@ -19,8 +23,9 @@ func NewFileHandler(svc *service.FileService) *FileHandler {
 
 func (h *FileHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /files", h.Upload)
-	mux.HandleFunc("DELETE /files/{id}", h.Delete)
+	mux.HandleFunc("GET /files/{id}/download", h.Download)
 	mux.HandleFunc("PATCH /files/{id}", h.Rename)
+	mux.HandleFunc("DELETE /files/{id}", h.Delete)
 }
 
 // Upload expects multipart/form-data with a "file" part and an optional "parentId" field.
@@ -79,6 +84,32 @@ func (h *FileHandler) Rename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, file)
+}
+
+func (h *FileHandler) Download(w http.ResponseWriter, r *http.Request) {
+	ownerID := userID(r)
+	if ownerID == "" {
+		writeError(w, model.ErrUnauthorized)
+		return
+	}
+
+	file, content, err := h.svc.Download(r.Context(), ownerID, r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer func() { _ = content.Close() }()
+
+	w.Header().Set("Content-Type", file.ContentType)
+	w.Header().Set("Content-Length", strconv.FormatInt(file.Size, 10))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+
+	if _, err := io.Copy(w, content); err != nil {
+		log.Printf("download of file %s interrupted: %v", file.ID, err)
+		return
+	}
+	log.Printf("file %s downloaded by user %s", file.ID, ownerID)
 }
 
 func (h *FileHandler) Delete(w http.ResponseWriter, r *http.Request) {
