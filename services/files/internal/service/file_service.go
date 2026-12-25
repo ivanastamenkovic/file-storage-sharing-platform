@@ -21,6 +21,7 @@ type FileStore interface {
 	Create(ctx context.Context, f *model.File) error
 	UsedBytes(ctx context.Context, ownerID string) (int64, error)
 	FindByID(ctx context.Context, id string) (*model.File, error)
+	UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error,
 	Delete(ctx context.Context, id string) error
 }
 
@@ -156,6 +157,39 @@ func readLimited(r io.Reader, max int64) ([]byte, error) {
 		return nil, model.ErrFileTooLarge
 	}
 	return data, nil
+}
+
+func (s *FileService) Rename(ctx context.Context, ownerID, fileID, name string) (*model.File, error) {
+	name, err := model.ValidateFileName(name)
+	if err != nil {
+		return nil, err
+	}
+	file, err := s.files.FindByID(ctx, fileID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, model.ErrFileNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if file.OwnerID != ownerID {
+		return nil, model.ErrFileNotFound
+	}
+	if file.Name == name {
+		return file, nil
+	}
+	if err := model.ValidateFileExtension(name, file.ContentType); err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	if err := s.files.UpdateName(ctx, fileID, name, now); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, model.ErrFileNotFound
+		}
+		return nil, err
+	}
+	updated := *file
+	updated.Name, updated.UpdatedAt = name, now
+	return &updated, nil
 }
 
 // Delete removes a file the user owns. A file that is missing or belongs to someone

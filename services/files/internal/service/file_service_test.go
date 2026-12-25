@@ -9,6 +9,7 @@ import (
 	"io"
 	"sort"
 	"testing"
+	"time"
 
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
 
@@ -338,6 +339,22 @@ func TestListContentIncludesOnlyOwnFilesOfThatFolder(t *testing.T) {
 		t.Fatalf("folder: expected only a.png, got %+v, %v", inside, err)
 	}
 }
+
+func (s *fakeFileStore) UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error {
+	f, ok := s.files[id]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	for _, other := range s.files {
+		if other.ID != id && other.OwnerID == f.OwnerID && other.ParentID == f.ParentID && other.Name == name {
+			return model.ErrFileExists
+		}
+	}
+	f.Name = name
+	f.UpdatedAt = updatedAt
+	return nil
+}
+
 func TestDeleteRemovesMetadataContentAndFreesQuota(t *testing.T) {
 	fx := newFileFixture()
 	ctx := context.Background()

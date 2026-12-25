@@ -9,7 +9,7 @@ import (
 
 const MaxFileSize int64 = 25 << 20
 
-// SniffLength odrdjuje koliko byte-ova gleda DetectContentType
+// SniffLength odredjuje koliko byte-ova gleda DetectContentType
 const SniffLength = 512
 
 // allowedFileTypes mapira content type iz byte-ova fajla na dozvoljene ekstenzije
@@ -41,4 +41,14 @@ func ValidateFileContent(name string, head []byte) (string, error) {
 		}
 	}
 	return "", ErrUnsupportedFileType
+}
+
+func ValidateFileExtension(name, contentType string) error {
+	ext := strings.ToLower(path.Ext(name))
+	for _, allowed := range allowedFileTypes[contentType] {
+		if ext == allowed {
+			return nil
+		}
+	}
+	return ErrUnsupportedFileType
 }
