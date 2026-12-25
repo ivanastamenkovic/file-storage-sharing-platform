@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   createFolder,
   deleteFile,
+  deleteFolder,
   fetchFolderContent,
   renameFile,
   renameFolder,
@@ -162,6 +163,30 @@ export default function FoldersPage({ onSessionExpired }) {
     }
   }
 
+  async function handleDeleteFolder(folder) {
+    if (!window.confirm(`Delete "${folder.name}" and everything inside it? This cannot be undone.`)) return
+
+    const session = getSession()
+    if (!session) {
+      onSessionExpired?.()
+      return
+    }
+
+    setDeleteError(null)
+    try {
+      await deleteFolder(session.token, folder.id)
+      await load()
+    } catch (err) {
+      if (err.status === 401) {
+        clearSession()
+        onSessionExpired?.()
+      } else {
+        setDeleteError(err.message)
+        await load()
+      }
+    }
+  }
+
   function startRename(item) {
     setRenamingId(item.id)
     setRenameValue(item.name)
@@ -305,6 +330,12 @@ export default function FoldersPage({ onSessionExpired }) {
 
       {isEmpty && <p className="empty">This folder is empty.</p>}
 
+      {deleteError && (
+        <p className="field-error" role="alert">
+          {deleteError}
+        </p>
+      )}
+
       {content && content.folders.length > 0 && (
         <>
           <h3 className="list-heading">Folders</h3>
@@ -324,6 +355,9 @@ export default function FoldersPage({ onSessionExpired }) {
                     <button type="button" className="link-button" onClick={() => startRename(folder)}>
                       Rename
                     </button>
+                    <button type="button" className="link-button" onClick={() => handleDeleteFolder(folder)}>
+                      Delete
+                    </button>
                   </>
                 )}
               </li>
@@ -335,11 +369,6 @@ export default function FoldersPage({ onSessionExpired }) {
       {content && content.files.length > 0 && (
         <>
           <h3 className="list-heading">Files</h3>
-          {deleteError && (
-            <p className="field-error" role="alert">
-              {deleteError}
-            </p>
-          )}
           <ul className="folder-list">
             {content.files.map((file) => (
               <li key={file.id} className="folder-item">
