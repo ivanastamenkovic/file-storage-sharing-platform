@@ -22,6 +22,7 @@ func (h *FolderHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /folders", h.Create)
 	mux.HandleFunc("GET /folders", h.List)
 	mux.HandleFunc("PATCH /folders/{id}", h.Rename)
+	mux.HandleFunc("DELETE /folders/{id}", h.Delete)
 }
 
 type createFolderRequest struct {
@@ -112,4 +113,17 @@ func (h *FolderHandler) Rename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, folder)
+}
+
+func (h *FolderHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	ownerID := userID(r)
+	if ownerID == "" {
+		writeError(w, model.ErrUnauthorized)
+		return
+	}
+	if err := h.svc.DeleteFolder(r.Context(), ownerID, r.PathValue("id")); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

@@ -98,6 +98,7 @@ func main() {
 
 	folderService := service.NewFolderService(folderRepo).WithFiles(fileRepo)
 	fileService := service.NewFileService(fileRepo, folderRepo, objectStore, unlimitedQuota{})
+	folderService.WithFileDeleter(fileService)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
