@@ -349,6 +349,7 @@ export default function FoldersPage({ onSessionExpired }) {
                     <a className="folder-name" href={`/files?folder=${encodeURIComponent(folder.id)}`}>
                       {folder.name}
                     </a>
+                    <span className="folder-meta">Folder</span>
                     <time className="folder-meta" dateTime={folder.updatedAt}>
                       {new Date(folder.updatedAt).toLocaleDateString()}
                     </time>
@@ -379,6 +380,7 @@ export default function FoldersPage({ onSessionExpired }) {
                     <span className="file-name" title={file.name}>
                       {file.name}
                     </span>
+                    <span className="folder-meta">{file.name.split('.').pop().toUpperCase()}</span>
                     <span className="folder-meta">{formatSize(file.size)}</span>
                     <time className="folder-meta" dateTime={file.updatedAt}>
                       {new Date(file.updatedAt).toLocaleDateString()}
