@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -98,12 +99,30 @@ func (r *FileRepository) UsedBytes(ctx context.Context, ownerID string) (int64, 
 	}
 	return result[0].Total, nil
 }
+
 func (r *FileRepository) Delete(ctx context.Context, id string) error {
 	res, err := r.coll.DeleteOne(ctx, bson.M{"_id": id})
 	if err != nil {
 		return err
 	}
 	if res.DeletedCount == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *FileRepository) UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error {
+	res, err := r.coll.UpdateOne(ctx,
+		bson.M{"_id": id},
+		bson.M{"$set": bson.M{"name": name, "updated_at": updatedAt}},
+	)
+	if mongo.IsDuplicateKeyError(err) {
+		return model.ErrFileExists
+	}
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
 		return ErrNotFound
 	}
 	return nil
