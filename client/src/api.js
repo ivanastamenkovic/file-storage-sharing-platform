@@ -124,6 +124,15 @@ export function renameFolder(token, folderId, name) {
     'Could not rename the folder',
   )
 }
+
+export function deleteFolder(token, folderId) {
+  return requestJSON(
+    `/api/files/folders/${encodeURIComponent(folderId)}`,
+    { method: 'DELETE', token },
+    'Could not delete the folder',
+  )
+}
+
 export function uploadFile(token, file, parentId) {
   const form = new FormData()
   form.append('parentId', parentId || '')
