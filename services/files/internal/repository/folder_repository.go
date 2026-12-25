@@ -73,6 +73,7 @@ func (r *FolderRepository) ListByParent(ctx context.Context, ownerID, parentID s
 	}
 	return folders, nil
 }
+
 func (r *FolderRepository) UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error {
 	res, err := r.coll.UpdateOne(ctx,
 		bson.M{"_id": id},
@@ -85,6 +86,17 @@ func (r *FolderRepository) UpdateName(ctx context.Context, id, name string, upda
 		return err
 	}
 	if res.MatchedCount == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *FolderRepository) Delete(ctx context.Context, id string) error {
+	res, err := r.coll.DeleteOne(ctx, bson.M{"_id": id})
+	if err != nil {
+		return err
+	}
+	if res.DeletedCount == 0 {
 		return ErrNotFound
 	}
 	return nil

@@ -329,3 +329,11 @@ func TestRenameFolderInvalidName(t *testing.T) {
 		t.Fatalf("expected INVALID_FOLDER_NAME, got %v", err)
 	}
 }
+
+func (s *fakeStore) Delete(ctx context.Context, id string) error {
+	if _, ok := s.folders[id]; !ok {
+		return repository.ErrNotFound
+	}
+	delete(s.folders, id)
+	return nil
+}
