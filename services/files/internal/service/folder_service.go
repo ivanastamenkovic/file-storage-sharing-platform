@@ -16,6 +16,7 @@ type FolderStore interface {
 	FindByID(ctx context.Context, id string) (*model.Folder, error)
 	ListByParent(ctx context.Context, ownerID, parentID string) ([]model.Folder, error)
 	UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error
+	Delete(ctx context.Context, id string) error
 }
 
 // FileLister lists the files of one folder.
@@ -26,6 +27,7 @@ type FileLister interface {
 type FolderService struct {
 	store FolderStore
 	files FileLister
+	deleter FileDeleter
 }
 
 type FolderContent struct {
@@ -145,4 +147,49 @@ func (s *FolderService) RenameFolder(ctx context.Context, ownerID, folderID, nam
 	updated.Name = name
 	updated.UpdatedAt = now
 	return &updated, nil
+}
+
+type FileDeleter interface {
+	Delete(ctx context.Context, ownerID, fileID string) error
+}
+
+func (s *FolderService) WithFileDeleter(d FileDeleter) *FolderService {
+	s.deleter = d
+	return s
+}
+
+func (s *FolderService) DeleteFolder(ctx context.Context, ownerID, folderID string) error {
+	folder, err := s.store.FindByID(ctx, folderID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return model.ErrFolderNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if folder.OwnerID != ownerID {
+		return model.ErrFolderNotFound
+	}
+	return s.deleteTree(ctx, ownerID, folderID)
+}
+
+func (s *FolderService) deleteTree(ctx context.Context, ownerID, folderID string) error {
+	files, err := s.files.ListByParent(ctx, ownerID, folderID)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if err := s.deleter.Delete(ctx, ownerID, f.ID); err != nil {
+			return err
+		}
+	}
+	children, err := s.store.ListByParent(ctx, ownerID, folderID)
+	if err != nil {
+		return err
+	}
+	for _, c := range children {
+		if err := s.deleteTree(ctx, ownerID, c.ID); err != nil {
+			return err
+		}
+	}
+	return s.store.Delete(ctx, folderID)
 }
