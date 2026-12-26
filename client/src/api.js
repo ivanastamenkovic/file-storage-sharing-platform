@@ -21,7 +21,7 @@ async function requestJSON(url, { method = 'GET', body, token } = {}, fallbackMe
       method,
       headers,
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-    })  
+    })
   } catch {
     throw new ApiError('Could not reach the server, check your connection')
   }
@@ -145,6 +145,16 @@ export function uploadFile(token, file, parentId) {
     '/api/files/files',
     { method: 'POST', body: form, token },
     'Could not upload the file',
+  )
+}
+
+export function replaceFileContent(token, fileId, file) {
+  const form = new FormData()
+  form.append('file', file)
+  return requestJSON(
+    `/api/files/files/${encodeURIComponent(fileId)}/content`,
+    { method: 'PUT', body: form, token },
+    'Could not upload the new version',
   )
 }
 

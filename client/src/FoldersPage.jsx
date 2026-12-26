@@ -9,6 +9,7 @@ import {
   uploadFile,
   downloadFile,
   fetchStorageUsage,
+  replaceFileContent,
 } from './api'
 import { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatSize, validateFile } from './fileRules'
 import { validateFolderName, validateName } from './folderRules'
@@ -17,6 +18,10 @@ import StorageUsage from './StorageUsage'
 
 function currentFolderId() {
   return new URLSearchParams(window.location.search).get('folder') ?? ''
+}
+
+function formatDateTime(value) {
+  return new Date(value).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
 }
 
 export default function FoldersPage({ onSessionExpired }) {
@@ -132,7 +137,13 @@ export default function FoldersPage({ onSessionExpired }) {
     setUploading(true)
     setUploadError(null)
     try {
-      await uploadFile(session.token, file, folderId)
+      const existing = content.files.find((f) => f.name === file.name.trim())
+      if (existing) {
+        if (!window.confirm(`"${existing.name}" already exists. Replace it with this version?`)) return
+        await replaceFileContent(session.token, existing.id, file)
+      } else {
+        await uploadFile(session.token, file, folderId)
+      }
       fileInput.current.value = ''
       await load()
     } catch (err) {
@@ -148,32 +159,32 @@ export default function FoldersPage({ onSessionExpired }) {
   }
 
   async function handleDownload(file) {
-  const session = getSession()
-  if (!session) {
-    onSessionExpired?.()
-    return
-  }
-
-  setDownloadError(null)
-  try {
-    const blob = await downloadFile(session.token, file.id)
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = file.name
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 0)
-  } catch (err) {
-    if (err.status === 401) {
-      clearSession()
+    const session = getSession()
+    if (!session) {
       onSessionExpired?.()
-    } else {
-      setDownloadError(err.message)
+      return
+    }
+
+    setDownloadError(null)
+    try {
+      const blob = await downloadFile(session.token, file.id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = file.name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 0)
+    } catch (err) {
+      if (err.status === 401) {
+        clearSession()
+        onSessionExpired?.()
+      } else {
+        setDownloadError(err.message)
+      }
     }
   }
-}
 
   async function handleDelete(file) {
     if (!window.confirm(`Delete "${file.name}"? This cannot be undone.`)) return
@@ -311,7 +322,7 @@ export default function FoldersPage({ onSessionExpired }) {
           {loadError}
         </p>
       )}
-      
+
       <StorageUsage usage={usage} />
       {content && (
         <>
@@ -387,7 +398,7 @@ export default function FoldersPage({ onSessionExpired }) {
                     </a>
                     <span className="folder-meta">Folder</span>
                     <time className="folder-meta" dateTime={folder.updatedAt}>
-                      {new Date(folder.updatedAt).toLocaleDateString()}
+                      {formatDateTime(folder.updatedAt)}
                     </time>
                     <button type="button" className="link-button" onClick={() => startRename(folder)}>
                       Rename
@@ -406,8 +417,8 @@ export default function FoldersPage({ onSessionExpired }) {
       {downloadError && (
         <p className="field-error" role="alert">
           {downloadError}
-          </p>
-        )}
+        </p>
+      )}
 
       {content && content.files.length > 0 && (
         <>
@@ -425,7 +436,7 @@ export default function FoldersPage({ onSessionExpired }) {
                     <span className="folder-meta">{file.name.split('.').pop().toUpperCase()}</span>
                     <span className="folder-meta">{formatSize(file.size)}</span>
                     <time className="folder-meta" dateTime={file.updatedAt}>
-                      {new Date(file.updatedAt).toLocaleDateString()}
+                      {formatDateTime(file.updatedAt)}
                     </time>
                     <button type="button" className="link-button" onClick={() => handleDownload(file)}>
                       Download
