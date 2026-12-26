@@ -109,6 +109,10 @@ export function fetchFolderContent(token, parentId) {
   return requestJSON(`/api/files/folders${query}`, { token }, 'Could not load folders')
 }
 
+export function fetchStorageUsage(token) {
+  return requestJSON('/api/files/usage', { token }, 'Could not load storage usage')
+}
+
 export function createFolder(token, name, parentId) {
   return requestJSON(
     '/api/files/folders',

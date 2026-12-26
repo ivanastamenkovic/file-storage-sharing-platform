@@ -8,10 +8,12 @@ import {
   renameFolder,
   uploadFile,
   downloadFile,
+  fetchStorageUsage,
 } from './api'
 import { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatSize, validateFile } from './fileRules'
 import { validateFolderName, validateName } from './folderRules'
 import { clearSession, getSession } from './session'
+import StorageUsage from './StorageUsage'
 
 function currentFolderId() {
   return new URLSearchParams(window.location.search).get('folder') ?? ''
@@ -22,6 +24,7 @@ export default function FoldersPage({ onSessionExpired }) {
   const fileInput = useRef(null)
 
   const [content, setContent] = useState(null)
+  const [usage, setUsage] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
 
@@ -59,6 +62,7 @@ export default function FoldersPage({ onSessionExpired }) {
         folders: data.folders ?? [],
         files: data.files ?? [],
       })
+      fetchStorageUsage(session.token).then(setUsage, () => setUsage(null))
     } catch (err) {
       if (err.status === 401) {
         clearSession()
@@ -307,7 +311,8 @@ export default function FoldersPage({ onSessionExpired }) {
           {loadError}
         </p>
       )}
-
+      
+      <StorageUsage usage={usage} />
       {content && (
         <>
           <form className="folder-form" onSubmit={handleCreate} noValidate>
