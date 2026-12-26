@@ -49,6 +49,11 @@ type FileService struct {
 	quota   QuotaProvider
 }
 
+type StorageUsage struct {
+	QuotaBytes int64 `json:"quotaBytes"`
+	UsedBytes  int64 `json:"usedBytes"`
+}
+
 func NewFileService(files FileStore, folders FolderLookup, objects ObjectStore, quota QuotaProvider) *FileService {
 	return &FileService{files: files, folders: folders, objects: objects, quota: quota}
 }
@@ -132,16 +137,24 @@ func (s *FileService) checkFolder(ctx context.Context, ownerID, parentID string)
 	return nil
 }
 
-func (s *FileService) checkQuota(ctx context.Context, ownerID string, size int64) error {
+func (s *FileService) Usage(ctx context.Context, ownerID string) (*StorageUsage, error) {
 	quota, err := s.quota.QuotaBytes(ctx, ownerID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	used, err := s.files.UsedBytes(ctx, ownerID)
 	if err != nil {
+		return nil, err
+	}
+	return &StorageUsage{QuotaBytes: quota, UsedBytes: used}, nil
+}
+
+func (s *FileService) checkQuota(ctx context.Context, ownerID string, size int64) error {
+	usage, err := s.Usage(ctx, ownerID)
+	if err != nil {
 		return err
 	}
-	if used+size > quota {
+	if usage.UsedBytes+size > usage.QuotaBytes {
 		return model.ErrQuotaExceeded
 	}
 	return nil

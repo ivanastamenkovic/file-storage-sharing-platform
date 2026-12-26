@@ -27,6 +27,7 @@ func (h *FileHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /files/{id}/download", h.Download)
 	mux.HandleFunc("PATCH /files/{id}", h.Rename)
 	mux.HandleFunc("DELETE /files/{id}", h.Delete)
+	mux.HandleFunc("GET /usage", h.Usage)
 }
 
 // Upload expects multipart/form-data with a "file" part and an optional "parentId" field.
@@ -125,4 +126,19 @@ func (h *FileHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (h *FileHandler) Usage(w http.ResponseWriter, r *http.Request) {
+	ownerID := userID(r)
+	if ownerID == "" {
+		writeError(w, model.ErrUnauthorized)
+		return
+	}
+
+	usage, err := h.svc.Usage(r.Context(), ownerID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, usage)
 }

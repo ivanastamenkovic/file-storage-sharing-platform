@@ -449,3 +449,37 @@ func TestDeleteOfForeignOrMissingFileIsNotFound(t *testing.T) {
 		t.Errorf("missing file: got %v, want ErrFileNotFound", err)
 	}
 }
+
+func TestUsageCountsOnlyOwnFiles(t *testing.T) {
+	fx := newFileFixture()
+	fx.quota.limit = 100
+
+	empty, err := fx.svc.Usage(context.Background(), "user-1")
+	if err != nil || empty.QuotaBytes != 100 || empty.UsedBytes != 0 {
+		t.Fatalf("user without files: got %+v, %v", empty, err)
+	}
+
+	for _, u := range []struct{ owner, name, data string }{
+		{"user-1", "a.txt", "hello"},
+		{"user-1", "b.txt", "world!"},
+		{"user-2", "a.txt", "somebody else"},
+	} {
+		if _, err := fx.upload(u.owner, "", u.name, []byte(u.data)); err != nil {
+			t.Fatalf("upload %s: %v", u.name, err)
+		}
+	}
+
+	usage, err := fx.svc.Usage(context.Background(), "user-1")
+	if err != nil || usage.QuotaBytes != 100 || usage.UsedBytes != 11 {
+		t.Fatalf("got %+v, %v; want quota 100 and used 11", usage, err)
+	}
+}
+
+func TestUsagePropagatesQuotaProviderError(t *testing.T) {
+	fx := newFileFixture()
+	fx.quota.err = model.ErrQuotaUnavailable
+
+	if _, err := fx.svc.Usage(context.Background(), "user-1"); !errors.Is(err, model.ErrQuotaUnavailable) {
+		t.Fatalf("got %v, want ErrQuotaUnavailable", err)
+	}
+}
