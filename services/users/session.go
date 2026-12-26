@@ -19,9 +19,22 @@ func writeUnauthenticated(w http.ResponseWriter) {
 	})
 }
 
+func logRejectedToken(r *http.Request, err error) {
+	reason := "invalid_token"
+	switch {
+	case errors.Is(err, auth.ErrMissingToken):
+		reason = "missing_token"
+	case errors.Is(err, auth.ErrExpiredToken):
+		reason = "expired_token"
+	}
+	log.Printf("event=session_rejected reason=%s at=%s method=%s path=%q",
+		reason, time.Now().UTC().Format(time.RFC3339), r.Method, r.URL.Path)
+}
+
 func authenticateActive(r *http.Request, secret []byte, revoked *revokedTokenStore) (auth.Session, error) {
 	session, err := auth.Authenticate(r, secret)
 	if err != nil {
+		logRejectedToken(r, err)
 		return auth.Session{}, errUnauthenticated
 	}
 
