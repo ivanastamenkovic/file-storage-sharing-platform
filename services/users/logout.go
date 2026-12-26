@@ -4,6 +4,8 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/auth"
 )
 
 type logoutService struct {
@@ -12,7 +14,7 @@ type logoutService struct {
 }
 
 func (s *logoutService) logout(w http.ResponseWriter, r *http.Request) {
-	session, err := authenticate(r, s.jwtSecret)
+	session, err := auth.Authenticate(r, s.jwtSecret)
 	if err != nil {
 		writeUnauthenticated(w)
 		return

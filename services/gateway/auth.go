@@ -12,50 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/auth"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 )
-
-const sessionIssuer = "users-service"
-
-var (
-	errMissingToken = errors.New("missing token")
-	errExpiredToken = errors.New("expired token")
-	errInvalidToken = errors.New("invalid token")
-)
-
-type sessionClaims struct {
-	Email string `json:"email"`
-	jwt.RegisteredClaims
-}
-
-type sessionInfo struct {
-	UserID string
-	JTI    string
-}
-
-func authenticate(r *http.Request, secret []byte) (sessionInfo, error) {
-	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	raw = strings.TrimSpace(raw)
-	if !ok || raw == "" {
-		return sessionInfo{}, errMissingToken
-	}
-
-	var claims sessionClaims
-	_, err := jwt.ParseWithClaims(raw, &claims,
-		func(*jwt.Token) (any, error) { return secret, nil },
-		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
-		jwt.WithIssuer(sessionIssuer),
-		jwt.WithExpirationRequired(),
-	)
-	if errors.Is(err, jwt.ErrTokenExpired) {
-		return sessionInfo{}, errExpiredToken
-	}
-	if err != nil || claims.Subject == "" || claims.ID == "" {
-		return sessionInfo{}, errInvalidToken
-	}
-	return sessionInfo{UserID: claims.Subject, JTI: claims.ID}, nil
-}
 
 type sessionChecker struct {
 	baseURL string
@@ -107,12 +66,12 @@ func logRejected(r *http.Request, reason string) {
 
 func requireAuth(secret []byte, checker *sessionChecker, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		session, err := authenticate(r, secret)
+		session, err := auth.Authenticate(r, secret)
 		if err != nil {
 			switch {
-			case errors.Is(err, errMissingToken):
+			case errors.Is(err, auth.ErrMissingToken):
 				logRejected(r, "missing_token")
-			case errors.Is(err, errExpiredToken):
+			case errors.Is(err, auth.ErrExpiredToken):
 				logRejected(r, "expired_token")
 			default:
 				logRejected(r, "invalid_token")
