@@ -14,6 +14,7 @@ import (
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 )
 
+//go:embed db/schema.cql
 var schema string
 
 var userIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -58,6 +59,9 @@ func connect() *gocql.Session {
 }
 
 func applySchema(session *gocql.Session) {
+	if strings.TrimSpace(schema) == "" {
+		log.Fatal("cassandra schema is empty")
+	}
 	for _, stmt := range strings.Split(schema, ";") {
 		stmt = strings.TrimSpace(stmt)
 		if stmt == "" {
