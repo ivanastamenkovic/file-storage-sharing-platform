@@ -16,28 +16,25 @@ import (
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
 )
 
-// FileStore keeps file metadata.
 type FileStore interface {
 	Create(ctx context.Context, f *model.File) error
 	UsedBytes(ctx context.Context, ownerID string) (int64, error)
 	FindByID(ctx context.Context, id string) (*model.File, error)
 	UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error
+	UpdateContent(ctx context.Context, f *model.File, previousKey string) error
 	Delete(ctx context.Context, id string) error
 }
 
-// FolderLookup is what the file service needs to know about folders.
 type FolderLookup interface {
 	FindByID(ctx context.Context, id string) (*model.Folder, error)
 }
 
-// ObjectStore keeps file contents.
 type ObjectStore interface {
 	Put(ctx context.Context, key string, r io.Reader, size int64, contentType string) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, key string) error
 }
 
-// QuotaProvider tells how much storage a user is allowed to use.
 type QuotaProvider interface {
 	QuotaBytes(ctx context.Context, userID string) (int64, error)
 }
@@ -69,16 +66,7 @@ func (s *FileService) Upload(ctx context.Context, ownerID, parentID, name string
 		return nil, err
 	}
 
-	data, err := readLimited(content, model.MaxFileSize)
-	if err != nil {
-		return nil, err
-	}
-
-	head := data
-	if len(head) > model.SniffLength {
-		head = head[:model.SniffLength]
-	}
-	contentType, err := model.ValidateFileContent(name, head)
+	data, contentType, err := readContent(name, content)
 	if err != nil {
 		return nil, err
 	}
@@ -110,10 +98,7 @@ func (s *FileService) Upload(ctx context.Context, ownerID, parentID, name string
 		return nil, err
 	}
 	if err := s.files.Create(ctx, file); err != nil {
-		// Do not leave an orphaned object behind.
-		if delErr := s.objects.Delete(ctx, key); delErr != nil {
-			log.Printf("cleanup of object %s failed: %v", key, delErr)
-		}
+		s.removeObject(ctx, key)
 		return nil, err
 	}
 
