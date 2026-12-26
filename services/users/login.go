@@ -58,6 +58,11 @@ type sessionResponse struct {
 	User               sessionUser `json:"user"`
 }
 
+func logLoginAttempt(step, result, reason, userID string) {
+	log.Printf("event=login_attempt at=%s step=%s result=%s reason=%s user_id=%s",
+		time.Now().UTC().Format(time.RFC3339), step, result, reason, userID)
+}
+
 func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen)).Decode(&req); err != nil {
@@ -82,6 +87,11 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 	}
 	passwordOK := bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) == nil
 	if user == nil || !passwordOK {
+		if user == nil {
+			logLoginAttempt("password", "failure", "unknown_account", "")
+			} else {
+				logLoginAttempt("password", "failure", "wrong_password", user.ID)
+			}
 		httpx.WriteJSON(w, http.StatusUnauthorized, errorBody{
 			Error:   "INVALID_CREDENTIALS",
 			Message: "Email or password is incorrect",
@@ -90,6 +100,7 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if user.Status != StatusActive {
+		logLoginAttempt("password", "failure", "inactive_account", user.ID)
 		httpx.WriteJSON(w, http.StatusForbidden, errorBody{
 			Error:   "ACCOUNT_NOT_CONFIRMED",
 			Message: "Your account is not confirmed yet. Check your email for the confirmation link.",
@@ -145,6 +156,7 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	logLoginAttempt("password", "success", "code_sent", user.ID)
 	httpx.WriteJSON(w, http.StatusOK, loginResponse{
 		ChallengeID:      challengeID,
 		ExpiresInSeconds: int(s.otpTTL.Seconds()),
@@ -167,12 +179,15 @@ func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 	userID, attemptsLeft, err := s.challenges.Consume(r.Context(), req.ChallengeID, otp, time.Now().UTC(), s.otpMaxAttempts)
 	switch {
 	case errors.Is(err, ErrOTPExpired):
+		logLoginAttempt("otp", "failure", "expired_code", "")
 		httpx.WriteJSON(w, http.StatusGone, errorBody{Error: "OTP_EXPIRED", Message: "This code has expired. Sign in again to get a new one."})
 		return
 	case errors.Is(err, ErrOTPTooManyAttempt):
+		logLoginAttempt("otp", "failure", "too_many_attempts", "")
 		httpx.WriteJSON(w, http.StatusTooManyRequests, errorBody{Error: "TOO_MANY_ATTEMPTS", Message: "Too many wrong codes. Sign in again to get a new one."})
 		return
 	case errors.Is(err, ErrOTPInvalid):
+		logLoginAttempt("otp", "failure", "invalid_code", "")
 		httpx.WriteJSON(w, http.StatusUnauthorized, map[string]any{
 			"error":        "INVALID_OTP",
 			"message":      "The code is invalid or has already been used",
@@ -190,6 +205,7 @@ func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user.Status != StatusActive {
+		logLoginAttempt("otp", "failure", "inactive_account", user.ID)
 		httpx.WriteJSON(w, http.StatusForbidden, errorBody{Error: "ACCOUNT_NOT_CONFIRMED", Message: "Your account is not confirmed yet"})
 		return
 	}
@@ -199,6 +215,7 @@ func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "issue session", err)
 		return
 	}
+	logLoginAttempt("otp", "success", "session_issued", user.ID)
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
