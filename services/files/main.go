@@ -14,18 +14,12 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/config"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/handler"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/service"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/storage"
 )
-
-func getenv(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
 
 // unlimitedQuota is a placeholder until the Users service quota endpoint is wired in.
 type unlimitedQuota struct{}
@@ -41,12 +35,12 @@ func connectObjectStore(ctx context.Context) (*storage.S3Store, error) {
 	if accessKey == "" || secretKey == "" {
 		log.Fatal("OBJECT_STORE_ACCESS_KEY and OBJECT_STORE_SECRET_KEY must be set")
 	}
-	useSSL, err := strconv.ParseBool(getenv("OBJECT_STORE_USE_SSL", "false"))
+	useSSL, err := strconv.ParseBool(config.Getenv("OBJECT_STORE_USE_SSL", "false"))
 	if err != nil {
 		log.Fatalf("invalid OBJECT_STORE_USE_SSL: %v", err)
 	}
-	endpoint := getenv("OBJECT_STORE_ENDPOINT", "localhost:9000")
-	bucket := getenv("OBJECT_STORE_BUCKET", "files")
+	endpoint := config.Getenv("OBJECT_STORE_ENDPOINT", "localhost:9000")
+	bucket := config.Getenv("OBJECT_STORE_BUCKET", "files")
 
 	var lastErr error
 	for attempt := 1; attempt <= 15; attempt++ {
@@ -67,9 +61,9 @@ func connectObjectStore(ctx context.Context) (*storage.S3Store, error) {
 }
 
 func main() {
-	port := getenv("PORT", "8082")
-	mongoURI := getenv("MONGO_URI", "mongodb://localhost:27017")
-	mongoDB := getenv("FILES_MONGO_DB", "files")
+	port := config.Getenv("PORT", "8082")
+	mongoURI := config.Getenv("MONGO_URI", "mongodb://localhost:27017")
+	mongoDB := config.Getenv("FILES_MONGO_DB", "files")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

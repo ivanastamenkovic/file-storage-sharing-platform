@@ -2,16 +2,16 @@ package main
 
 import (
 	_ "embed"
-	"encoding/json"
 	"log"
 	"net/http"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gocql/gocql"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/config"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 )
 
 var schema string
@@ -31,22 +31,9 @@ type errorBody struct {
 	Message string `json:"message"`
 }
 
-func getenv(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
 func connect() *gocql.Session {
-	hosts := strings.Split(getenv("CASSANDRA_HOSTS", "localhost"), ",")
-	port, err := strconv.Atoi(getenv("CASSANDRA_PORT", "9042"))
+	hosts := strings.Split(config.Getenv("CASSANDRA_HOSTS", "localhost"), ",")
+	port, err := strconv.Atoi(config.Getenv("CASSANDRA_PORT", "9042"))
 	if err != nil {
 		log.Fatalf("invalid CASSANDRA_PORT: %v", err)
 	}
@@ -87,7 +74,7 @@ func listNotifications(session *gocql.Session) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := r.Header.Get("X-User-Id")
 		if !userIDPattern.MatchString(userID) {
-			writeJSON(w, http.StatusUnauthorized, errorBody{
+			httpx.WriteJSON(w, http.StatusUnauthorized, errorBody{
 				Error:   "UNAUTHORIZED",
 				Message: "Missing or invalid user identity",
 			})
@@ -111,19 +98,19 @@ func listNotifications(session *gocql.Session) http.HandlerFunc {
 		}
 		if err := iter.Close(); err != nil {
 			log.Printf("failed to load notifications: %v", err)
-			writeJSON(w, http.StatusInternalServerError, errorBody{
+			httpx.WriteJSON(w, http.StatusInternalServerError, errorBody{
 				Error:   "INTERNAL_ERROR",
 				Message: "Could not load notifications",
 			})
 			return
 		}
 
-		writeJSON(w, http.StatusOK, result)
+		httpx.WriteJSON(w, http.StatusOK, result)
 	}
 }
 
 func main() {
-	port := getenv("PORT", "8083")
+	port := config.Getenv("PORT", "8083")
 
 	session := connect()
 	defer session.Close()
@@ -131,7 +118,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "notifications"})
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "notifications"})
 	})
 	mux.HandleFunc("GET /{$}", listNotifications(session))
 

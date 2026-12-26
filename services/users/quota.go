@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 )
 
 type quotaService struct {
@@ -17,7 +19,7 @@ type quotaService struct {
 func (s *quotaService) get(w http.ResponseWriter, r *http.Request) {
 	user, err := s.users.FindByID(r.Context(), r.PathValue("id"))
 	if errors.Is(err, ErrUserNotFound) {
-		writeJSON(w, http.StatusNotFound, errorBody{
+		httpx.WriteJSON(w, http.StatusNotFound, errorBody{
 			Error:   "USER_NOT_FOUND",
 			Message: "User not found",
 		})
@@ -28,5 +30,5 @@ func (s *quotaService) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]int64{"storageQuotaBytes": user.StorageQuotaBytes})
+	httpx.WriteJSON(w, http.StatusOK, map[string]int64{"storageQuotaBytes": user.StorageQuotaBytes})
 }

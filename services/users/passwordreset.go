@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -37,14 +38,14 @@ type passwordResetConfirmRequest struct {
 func (s *passwordResetService) request(w http.ResponseWriter, r *http.Request) {
 	var req passwordResetRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
 		return
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	addr, err := mail.ParseAddress(email)
 	if email == "" || err != nil || addr.Address != email || len(email) > maxEmailLen {
-		writeJSON(w, http.StatusBadRequest, validationErrorBody{
+		httpx.WriteJSON(w, http.StatusBadRequest, validationErrorBody{
 			Error:   "VALIDATION_ERROR",
 			Message: "Some fields are invalid",
 			Fields:  map[string]string{"email": "Email is not valid"},
@@ -54,7 +55,7 @@ func (s *passwordResetService) request(w http.ResponseWriter, r *http.Request) {
 
 	go s.process(email)
 
-	writeJSON(w, http.StatusOK, map[string]string{"message": passwordResetGenericMessage})
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"message": passwordResetGenericMessage})
 }
 
 func (s *passwordResetService) process(email string) {
@@ -120,13 +121,13 @@ func (s *passwordResetService) process(email string) {
 func (s *passwordResetService) confirm(w http.ResponseWriter, r *http.Request) {
 	var req passwordResetConfirmRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
 		return
 	}
 
 	token := strings.TrimSpace(req.Token)
 	if token == "" {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "A reset token is required"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "A reset token is required"})
 		return
 	}
 
@@ -142,7 +143,7 @@ func (s *passwordResetService) confirm(w http.ResponseWriter, r *http.Request) {
 		fields["confirmPassword"] = "Passwords do not match"
 	}
 	if len(fields) > 0 {
-		writeJSON(w, http.StatusBadRequest, validationErrorBody{
+		httpx.WriteJSON(w, http.StatusBadRequest, validationErrorBody{
 			Error:   "VALIDATION_ERROR",
 			Message: "Some fields are invalid",
 			Fields:  fields,
@@ -161,14 +162,14 @@ func (s *passwordResetService) confirm(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, ErrAuthTokenInvalid):
 		log.Printf("password reset: invalid or used token")
-		writeJSON(w, http.StatusBadRequest, errorBody{
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{
 			Error:   "INVALID_TOKEN",
 			Message: "This reset link is invalid or has already been used",
 		})
 		return
 	case errors.Is(err, ErrAuthTokenExpired):
 		log.Printf("password reset: expired token")
-		writeJSON(w, http.StatusGone, errorBody{
+		httpx.WriteJSON(w, http.StatusGone, errorBody{
 			Error:   "TOKEN_EXPIRED",
 			Message: "This reset link has expired",
 		})
@@ -188,7 +189,7 @@ func (s *passwordResetService) confirm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("password reset completed for user %s", userID)
-	writeJSON(w, http.StatusOK, map[string]string{
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{
 		"message": "Your password has been changed. You can now sign in.",
 	})
 }

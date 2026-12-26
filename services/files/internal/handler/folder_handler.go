@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/service"
 )
@@ -49,17 +50,11 @@ func (h *FolderHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, folder)
+	httpx.WriteJSON(w, http.StatusCreated, folder)
 }
 
 func userID(r *http.Request) string {
 	return r.Header.Get("X-User-Id")
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
 }
 
 func writeError(w http.ResponseWriter, err error) {
@@ -68,7 +63,7 @@ func writeError(w http.ResponseWriter, err error) {
 		log.Printf("internal error: %v", err)
 		appErr = &model.AppError{Status: 500, Code: "INTERNAL_ERROR", Message: "Internal server error"}
 	}
-	writeJSON(w, appErr.Status, map[string]string{
+	httpx.WriteJSON(w, appErr.Status, map[string]string{
 		"error":   appErr.Code,
 		"message": appErr.Message,
 	})
@@ -86,7 +81,7 @@ func (h *FolderHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, content)
+	httpx.WriteJSON(w, http.StatusOK, content)
 }
 
 type renameFolderRequest struct {
@@ -112,7 +107,7 @@ func (h *FolderHandler) Rename(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, folder)
+	httpx.WriteJSON(w, http.StatusOK, folder)
 }
 
 func (h *FolderHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -125,5 +120,5 @@ func (h *FolderHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

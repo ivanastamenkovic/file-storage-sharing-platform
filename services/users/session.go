@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 )
 
 const sessionIssuer = "users-service"
@@ -45,7 +46,7 @@ func authenticate(r *http.Request, secret []byte) (sessionInfo, error) {
 }
 
 func writeUnauthenticated(w http.ResponseWriter) {
-	writeJSON(w, http.StatusUnauthorized, errorBody{
+	httpx.WriteJSON(w, http.StatusUnauthorized, errorBody{
 		Error:   "UNAUTHENTICATED",
 		Message: "Your session has expired, please sign in again",
 	})

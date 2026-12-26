@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"log"
 	"net/http"
 	"net/http/httputil"
@@ -9,24 +8,14 @@ import (
 	"os"
 	"strings"
 	"time"
-)
 
-func getenv(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/config"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
+)
 
 type errorBody struct {
 	Error   string `json:"error"`
 	Message string `json:"message"`
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
 }
 
 func proxyTo(target, prefix string) http.Handler {
@@ -37,7 +26,7 @@ func proxyTo(target, prefix string) http.Handler {
 	p := httputil.NewSingleHostReverseProxy(u)
 	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		log.Printf("upstream error for %s: %v", prefix, err)
-		writeJSON(w, http.StatusBadGateway, errorBody{
+		httpx.WriteJSON(w, http.StatusBadGateway, errorBody{
 			Error:   "SERVICE_UNAVAILABLE",
 			Message: "The requested service is currently unavailable",
 		})
@@ -76,11 +65,11 @@ func withCORS(next http.Handler, allowed map[string]bool) http.Handler {
 }
 
 func main() {
-	port := getenv("PORT", "8080")
-	usersURL := getenv("USERS_SERVICE_URL", "http://localhost:8081")
-	filesURL := getenv("FILES_SERVICE_URL", "http://localhost:8082")
-	notificationsURL := getenv("NOTIFICATIONS_SERVICE_URL", "http://localhost:8083")
-	origins := parseOrigins(getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173"))
+	port := config.Getenv("PORT", "8080")
+	usersURL := config.Getenv("USERS_SERVICE_URL", "http://localhost:8081")
+	filesURL := config.Getenv("FILES_SERVICE_URL", "http://localhost:8082")
+	notificationsURL := config.Getenv("NOTIFICATIONS_SERVICE_URL", "http://localhost:8083")
+	origins := parseOrigins(config.Getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173"))
 
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if len(jwtSecret) < 32 {
@@ -88,7 +77,7 @@ func main() {
 	}
 	secret := []byte(jwtSecret)
 
-	checkTimeout, err := time.ParseDuration(getenv("SESSION_CHECK_TIMEOUT", "2s"))
+	checkTimeout, err := time.ParseDuration(config.Getenv("SESSION_CHECK_TIMEOUT", "2s"))
 	if err != nil || checkTimeout <= 0 {
 		log.Fatalf("invalid SESSION_CHECK_TIMEOUT: %v", err)
 	}
@@ -96,13 +85,13 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "gateway"})
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "gateway"})
 	})
 	mux.Handle("/api/users/internal/", http.NotFoundHandler())
 	mux.Handle("/api/users/", proxyTo(usersURL, "/api/users"))
 	mux.Handle("/api/files/", requireAuth(secret, checker, proxyTo(filesURL, "/api/files")))
 	mux.Handle("/api/notifications/", requireAuth(secret, checker, proxyTo(notificationsURL, "/api/notifications")))
-	
+
 	log.Printf("gateway listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, withCORS(stripIdentity(mux), origins)))
 }

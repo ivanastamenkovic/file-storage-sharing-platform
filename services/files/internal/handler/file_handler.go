@@ -1,14 +1,15 @@
 package handler
 
 import (
-	"errors"
-	"net/http"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"mime"
+	"net/http"
 	"strconv"
 
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/service"
 )
@@ -61,7 +62,7 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, file)
+	httpx.WriteJSON(w, http.StatusCreated, file)
 }
 
 func (h *FileHandler) Rename(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +84,7 @@ func (h *FileHandler) Rename(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, file)
+	httpx.WriteJSON(w, http.StatusOK, file)
 }
 
 func (h *FileHandler) Download(w http.ResponseWriter, r *http.Request) {
@@ -123,5 +124,5 @@ func (h *FileHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

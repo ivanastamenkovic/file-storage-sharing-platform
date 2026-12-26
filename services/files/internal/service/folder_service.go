@@ -25,8 +25,8 @@ type FileLister interface {
 }
 
 type FolderService struct {
-	store FolderStore
-	files FileLister
+	store   FolderStore
+	files   FileLister
 	deleter FileDeleter
 }
 

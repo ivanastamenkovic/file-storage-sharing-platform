@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -14,8 +15,8 @@ type passwordChangeService struct {
 	users     *userStore
 	revoked   *revokedTokenStore
 	jwtSecret []byte
-	minAge time.Duration
-	maxAge time.Duration
+	minAge    time.Duration
+	maxAge    time.Duration
 }
 
 type passwordChangeRequest struct {
@@ -79,7 +80,7 @@ func (s *passwordChangeService) getStatus(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, s.status(user, time.Now().UTC()))
+	httpx.WriteJSON(w, http.StatusOK, s.status(user, time.Now().UTC()))
 }
 
 func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
@@ -90,14 +91,14 @@ func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
 
 	var req passwordChangeRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
 		return
 	}
 
 	now := time.Now().UTC()
 	status := s.status(user, now)
 	if now.Before(status.CanChangeAt) {
-		writeJSON(w, http.StatusForbidden, map[string]any{
+		httpx.WriteJSON(w, http.StatusForbidden, map[string]any{
 			"error":       "PASSWORD_TOO_RECENT",
 			"message":     "Your password was changed less than a day ago. You can change it again later.",
 			"canChangeAt": status.CanChangeAt,
@@ -122,7 +123,7 @@ func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
 		fields["confirmPassword"] = "Passwords do not match"
 	}
 	if len(fields) > 0 {
-		writeJSON(w, http.StatusBadRequest, validationErrorBody{
+		httpx.WriteJSON(w, http.StatusBadRequest, validationErrorBody{
 			Error:   "VALIDATION_ERROR",
 			Message: "Some fields are invalid",
 			Fields:  fields,
@@ -131,7 +132,7 @@ func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.CurrentPassword)) != nil {
-		writeJSON(w, http.StatusBadRequest, validationErrorBody{
+		httpx.WriteJSON(w, http.StatusBadRequest, validationErrorBody{
 			Error:   "INVALID_CURRENT_PASSWORD",
 			Message: "Current password is incorrect",
 			Fields:  map[string]string{"currentPassword": "Current password is incorrect"},
@@ -156,7 +157,7 @@ func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
 	log.Printf("password changed for user %s", user.ID)
 	user.PasswordChangedAt = now
 	user.MustChangePassword = false
-	writeJSON(w, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"message": "Your password has been changed.",
 		"status":  s.status(user, now),
 	})

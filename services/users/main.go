@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"net/http"
 	"os"
@@ -10,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/config"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -18,67 +19,54 @@ type errorBody struct {
 	Message string `json:"message"`
 }
 
-func getenv(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
 func main() {
-	port := getenv("PORT", "8081")
+	port := config.Getenv("PORT", "8081")
 
-	quota, err := strconv.ParseInt(getenv("DEFAULT_STORAGE_QUOTA_BYTES", "5368709120"), 10, 64)
+	quota, err := strconv.ParseInt(config.Getenv("DEFAULT_STORAGE_QUOTA_BYTES", "5368709120"), 10, 64)
 	if err != nil || quota <= 0 {
 		log.Fatalf("invalid DEFAULT_STORAGE_QUOTA_BYTES: %v", err)
 	}
-	tokenTTL, err := time.ParseDuration(getenv("CONFIRMATION_TOKEN_TTL", "24h"))
+	tokenTTL, err := time.ParseDuration(config.Getenv("CONFIRMATION_TOKEN_TTL", "24h"))
 	if err != nil || tokenTTL <= 0 {
 		log.Fatalf("invalid CONFIRMATION_TOKEN_TTL: %v", err)
 	}
 
-	otpTTL, err := time.ParseDuration(getenv("OTP_TTL", "5m"))
+	otpTTL, err := time.ParseDuration(config.Getenv("OTP_TTL", "5m"))
 	if err != nil || otpTTL <= 0 {
 		log.Fatalf("invalid OTP_TTL: %v", err)
 	}
-	otpMaxAttempts, err := strconv.Atoi(getenv("OTP_MAX_ATTEMPTS", "5"))
+	otpMaxAttempts, err := strconv.Atoi(config.Getenv("OTP_MAX_ATTEMPTS", "5"))
 	if err != nil || otpMaxAttempts <= 0 {
 		log.Fatalf("invalid OTP_MAX_ATTEMPTS: %v", err)
 	}
-	sessionTTL, err := time.ParseDuration(getenv("SESSION_TTL", "24h"))
+	sessionTTL, err := time.ParseDuration(config.Getenv("SESSION_TTL", "24h"))
 	if err != nil || sessionTTL <= 0 {
 		log.Fatalf("invalid SESSION_TTL: %v", err)
 	}
-	passwordResetTTL, err := time.ParseDuration(getenv("PASSWORD_RESET_TOKEN_TTL", "15m"))
+	passwordResetTTL, err := time.ParseDuration(config.Getenv("PASSWORD_RESET_TOKEN_TTL", "15m"))
 	if err != nil || passwordResetTTL <= 0 {
 		log.Fatalf("invalid PASSWORD_RESET_TOKEN_TTL: %v", err)
 	}
-	magicLinkTTL, err := time.ParseDuration(getenv("MAGIC_LINK_TTL", "10m"))
+	magicLinkTTL, err := time.ParseDuration(config.Getenv("MAGIC_LINK_TTL", "10m"))
 	if err != nil || magicLinkTTL <= 0 {
 		log.Fatalf("invalid MAGIC_LINK_TTL: %v", err)
 	}
-	authEmailCooldown, err := time.ParseDuration(getenv("AUTH_EMAIL_COOLDOWN", "60s"))
+	authEmailCooldown, err := time.ParseDuration(config.Getenv("AUTH_EMAIL_COOLDOWN", "60s"))
 	if err != nil || authEmailCooldown < 0 {
 		log.Fatalf("invalid AUTH_EMAIL_COOLDOWN: %v", err)
 	}
-	passwordMinAge, err := time.ParseDuration(getenv("PASSWORD_MIN_AGE", "24h"))
+	passwordMinAge, err := time.ParseDuration(config.Getenv("PASSWORD_MIN_AGE", "24h"))
 	if err != nil || passwordMinAge < 0 {
 		log.Fatalf("invalid PASSWORD_MIN_AGE: %v", err)
 	}
-	passwordMaxAge, err := time.ParseDuration(getenv("PASSWORD_MAX_AGE", "1440h"))
+	passwordMaxAge, err := time.ParseDuration(config.Getenv("PASSWORD_MAX_AGE", "1440h"))
 	if err != nil || passwordMaxAge < 0 {
 		log.Fatalf("invalid PASSWORD_MAX_AGE: %v", err)
 	}
 	if passwordMaxAge > 0 && passwordMaxAge <= passwordMinAge {
 		log.Fatal("PASSWORD_MAX_AGE must be longer than PASSWORD_MIN_AGE")
 	}
-	passwordExpiredLockout, err := time.ParseDuration(getenv("PASSWORD_EXPIRED_LOCKOUT", "24h"))
+	passwordExpiredLockout, err := time.ParseDuration(config.Getenv("PASSWORD_EXPIRED_LOCKOUT", "24h"))
 	if err != nil || passwordExpiredLockout < 0 {
 		log.Fatalf("invalid PASSWORD_EXPIRED_LOCKOUT: %v", err)
 	}
@@ -91,11 +79,11 @@ func main() {
 		log.Fatalf("could not prepare password hashing: %v", err)
 	}
 
-	client := connectMongo(getenv("MONGO_URI", "mongodb://localhost:27017"))
+	client := connectMongo(config.Getenv("MONGO_URI", "mongodb://localhost:27017"))
 	defer func() { _ = client.Disconnect(context.Background()) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	db := client.Database(getenv("MONGO_DB", "users"))
+	db := client.Database(config.Getenv("MONGO_DB", "users"))
 	store, err := newUserStore(ctx, db)
 	if err != nil {
 		log.Fatalf("could not prepare users collection: %v", err)
@@ -121,13 +109,13 @@ func main() {
 	}
 
 	mailer := newSMTPMailer(
-		getenv("SMTP_HOST", "localhost"),
-		getenv("SMTP_PORT", "1025"),
-		getenv("SMTP_FROM", "no-reply@filestorage.local"),
+		config.Getenv("SMTP_HOST", "localhost"),
+		config.Getenv("SMTP_PORT", "1025"),
+		config.Getenv("SMTP_FROM", "no-reply@filestorage.local"),
 		os.Getenv("SMTP_USERNAME"),
 		os.Getenv("SMTP_PASSWORD"),
 	)
-	appBaseURL := strings.TrimRight(getenv("APP_BASE_URL", "http://localhost:5173"), "/")
+	appBaseURL := strings.TrimRight(config.Getenv("APP_BASE_URL", "http://localhost:5173"), "/")
 
 	svc := &registrationService{
 		store:        store,
@@ -190,7 +178,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "users"})
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "users"})
 	})
 	mux.HandleFunc("POST /register", svc.register)
 	mux.HandleFunc("POST /confirm", svc.confirm)
