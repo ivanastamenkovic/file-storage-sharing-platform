@@ -44,12 +44,15 @@ func (c *sessionChecker) IsRevoked(ctx context.Context, jti string) (bool, error
 		return false, fmt.Errorf("users service answered %d", res.StatusCode)
 	}
 	var body struct {
-		Revoked bool `json:"revoked"`
+		Revoked *bool `json:"revoked"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<10)).Decode(&body); err != nil {
 		return false, err
 	}
-	return body.Revoked, nil
+	if body.Revoked == nil {
+		return false, errors.New("users service answer has no revoked field")
+	}
+	return *body.Revoked, nil
 }
 
 func stripIdentity(next http.Handler) http.Handler {
@@ -60,7 +63,7 @@ func stripIdentity(next http.Handler) http.Handler {
 }
 
 func logRejected(r *http.Request, reason string) {
-	log.Printf("event=request_rejected at=%s reason=%s method=%s path=%s",
+	log.Printf("event=request_rejected at=%s reason=%s method=%s path=%q",
 		time.Now().UTC().Format(time.RFC3339), reason, r.Method, r.URL.Path)
 }
 
