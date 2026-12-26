@@ -16,6 +16,7 @@ type logoutService struct {
 func (s *logoutService) logout(w http.ResponseWriter, r *http.Request) {
 	session, err := auth.Authenticate(r, s.jwtSecret)
 	if err != nil {
+		logRejectedToken(r, err)
 		writeUnauthenticated(w)
 		return
 	}
