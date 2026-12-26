@@ -11,6 +11,11 @@ var (
 		Code:    "FILE_ALREADY_EXISTS",
 		Message: "A file with this name already exists in the folder",
 	}
+	ErrFileChanged = &AppError{
+		Status:  409,
+		Code:    "FILE_CHANGED",
+		Message: "The file was changed in the meantime, please try again",
+	}
 	ErrFileTooLarge = &AppError{
 		Status:  413,
 		Code:    "FILE_TOO_LARGE",

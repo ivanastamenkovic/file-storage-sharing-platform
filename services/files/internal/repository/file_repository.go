@@ -127,3 +127,23 @@ func (r *FileRepository) UpdateName(ctx context.Context, id, name string, update
 	}
 	return nil
 }
+
+func (r *FileRepository) UpdateContent(ctx context.Context, f *model.File, previousKey string) error {
+	res, err := r.coll.UpdateOne(ctx,
+		bson.M{"_id": f.ID, "object_key": previousKey},
+		bson.M{"$set": bson.M{
+			"content_type": f.ContentType,
+			"size":         f.Size,
+			"sha256":       f.SHA256,
+			"object_key":   f.ObjectKey,
+			"updated_at":   f.UpdatedAt,
+		}},
+	)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
