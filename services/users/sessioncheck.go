@@ -2,6 +2,8 @@ package main
 
 import (
 	"net/http"
+
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 )
 
 const maxJTILen = 128
@@ -13,7 +15,7 @@ type sessionCheckService struct {
 func (s *sessionCheckService) check(w http.ResponseWriter, r *http.Request) {
 	jti := r.PathValue("jti")
 	if jti == "" || len(jti) > maxJTILen {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_JTI", Message: "Token id is not valid"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_JTI", Message: "Token id is not valid"})
 		return
 	}
 
@@ -22,5 +24,5 @@ func (s *sessionCheckService) check(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "check revoked session", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"revoked": revoked})
+	httpx.WriteJSON(w, http.StatusOK, map[string]bool{"revoked": revoked})
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 )
 
 const sessionIssuer = "users-service"
@@ -116,7 +117,7 @@ func requireAuth(secret []byte, checker *sessionChecker, next http.Handler) http
 			default:
 				logRejected(r, "invalid_token")
 			}
-			writeJSON(w, http.StatusUnauthorized, errorBody{
+			httpx.WriteJSON(w, http.StatusUnauthorized, errorBody{
 				Error:   "UNAUTHENTICATED",
 				Message: "Authentication required. Please sign in to continue.",
 			})
@@ -126,7 +127,7 @@ func requireAuth(secret []byte, checker *sessionChecker, next http.Handler) http
 		revoked, err := checker.IsRevoked(r.Context(), session.JTI)
 		if err != nil {
 			logRejected(r, "session_check_unavailable")
-			writeJSON(w, http.StatusServiceUnavailable, errorBody{
+			httpx.WriteJSON(w, http.StatusServiceUnavailable, errorBody{
 				Error:   "SERVICE_UNAVAILABLE",
 				Message: "The requested service is currently unavailable",
 			})
@@ -134,7 +135,7 @@ func requireAuth(secret []byte, checker *sessionChecker, next http.Handler) http
 		}
 		if revoked {
 			logRejected(r, "revoked_token")
-			writeJSON(w, http.StatusUnauthorized, errorBody{
+			httpx.WriteJSON(w, http.StatusUnauthorized, errorBody{
 				Error:   "UNAUTHENTICATED",
 				Message: "Authentication required. Please sign in to continue.",
 			})

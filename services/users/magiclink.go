@@ -9,6 +9,8 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 )
 
 const magicLinkGenericMessage = "If an account with this email exists, we sent a sign-in link."
@@ -34,14 +36,14 @@ type magicLinkVerifyRequest struct {
 func (s *magicLinkService) request(w http.ResponseWriter, r *http.Request) {
 	var req magicLinkRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
 		return
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	addr, err := mail.ParseAddress(email)
 	if email == "" || err != nil || addr.Address != email || len(email) > maxEmailLen {
-		writeJSON(w, http.StatusBadRequest, validationErrorBody{
+		httpx.WriteJSON(w, http.StatusBadRequest, validationErrorBody{
 			Error:   "VALIDATION_ERROR",
 			Message: "Some fields are invalid",
 			Fields:  map[string]string{"email": "Email is not valid"},
@@ -51,7 +53,7 @@ func (s *magicLinkService) request(w http.ResponseWriter, r *http.Request) {
 
 	go s.process(email)
 
-	writeJSON(w, http.StatusOK, map[string]string{"message": magicLinkGenericMessage})
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"message": magicLinkGenericMessage})
 }
 
 func logMagicLinkRequest(tokenCreated bool, reason string) {
@@ -131,12 +133,12 @@ func (s *magicLinkService) process(email string) {
 func (s *magicLinkService) verify(w http.ResponseWriter, r *http.Request) {
 	var req magicLinkVerifyRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
 		return
 	}
 	token := strings.TrimSpace(req.Token)
 	if token == "" {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "A magic link token is required"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "A magic link token is required"})
 		return
 	}
 
@@ -145,14 +147,14 @@ func (s *magicLinkService) verify(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, ErrAuthTokenInvalid):
 		logMagicLinkUse("invalid_or_used", "")
-		writeJSON(w, http.StatusBadRequest, errorBody{
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{
 			Error:   "INVALID_TOKEN",
 			Message: "This sign-in link is invalid or has already been used",
 		})
 		return
 	case errors.Is(err, ErrAuthTokenExpired):
 		logMagicLinkUse("expired", "")
-		writeJSON(w, http.StatusGone, errorBody{
+		httpx.WriteJSON(w, http.StatusGone, errorBody{
 			Error:   "TOKEN_EXPIRED",
 			Message: "This sign-in link has expired",
 		})
@@ -165,7 +167,7 @@ func (s *magicLinkService) verify(w http.ResponseWriter, r *http.Request) {
 	user, err := s.users.FindByID(r.Context(), userID)
 	if errors.Is(err, ErrUserNotFound) || (err == nil && user.Status != StatusActive) {
 		logMagicLinkUse("inactive_account", userID)
-		writeJSON(w, http.StatusBadRequest, errorBody{
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{
 			Error:   "INVALID_TOKEN",
 			Message: "This sign-in link is invalid or has already been used",
 		})
@@ -183,5 +185,5 @@ func (s *magicLinkService) verify(w http.ResponseWriter, r *http.Request) {
 	}
 
 	logMagicLinkUse("success", user.ID)
-	writeJSON(w, http.StatusOK, resp)
+	httpx.WriteJSON(w, http.StatusOK, resp)
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -155,7 +156,7 @@ func newID() (string, error) {
 
 func internalError(w http.ResponseWriter, msg string, err error) {
 	log.Printf("%s: %v", msg, err)
-	writeJSON(w, http.StatusInternalServerError, errorBody{
+	httpx.WriteJSON(w, http.StatusInternalServerError, errorBody{
 		Error:   "INTERNAL_ERROR",
 		Message: "Something went wrong, please try again later",
 	})
@@ -165,12 +166,12 @@ func (s *registrationService) register(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen))
 	if err := dec.Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
 		return
 	}
 
 	if fields := validateRegistration(&req); len(fields) > 0 {
-		writeJSON(w, http.StatusBadRequest, validationErrorBody{
+		httpx.WriteJSON(w, http.StatusBadRequest, validationErrorBody{
 			Error:   "VALIDATION_ERROR",
 			Message: "Some fields are invalid",
 			Fields:  fields,
@@ -211,7 +212,7 @@ func (s *registrationService) register(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.store.Create(r.Context(), user); err != nil {
 		if errors.Is(err, ErrEmailTaken) {
-			writeJSON(w, http.StatusConflict, validationErrorBody{
+			httpx.WriteJSON(w, http.StatusConflict, validationErrorBody{
 				Error:   "EMAIL_TAKEN",
 				Message: "An account with this email already exists",
 				Fields:  map[string]string{"email": "An account with this email already exists"},
@@ -231,14 +232,14 @@ func (s *registrationService) register(w http.ResponseWriter, r *http.Request) {
 		if delErr := s.store.Delete(ctx, user.ID); delErr != nil {
 			log.Printf("rollback user %s: %v", user.ID, delErr)
 		}
-		writeJSON(w, http.StatusBadGateway, errorBody{
+		httpx.WriteJSON(w, http.StatusBadGateway, errorBody{
 			Error:   "EMAIL_DELIVERY_FAILED",
 			Message: "We could not send the confirmation email, please try again later",
 		})
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, registerResponse{
+	httpx.WriteJSON(w, http.StatusCreated, registerResponse{
 		ID:                user.ID,
 		Email:             user.Email,
 		Status:            user.Status,
@@ -251,26 +252,26 @@ func (s *registrationService) confirm(w http.ResponseWriter, r *http.Request) {
 	var req confirmRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen))
 	if err := dec.Decode(&req); err != nil || strings.TrimSpace(req.Token) == "" {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "A confirmation token is required"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "A confirmation token is required"})
 		return
 	}
 
 	err := s.store.Activate(r.Context(), hashToken(strings.TrimSpace(req.Token)), time.Now().UTC())
 	switch {
 	case errors.Is(err, ErrInvalidToken):
-		writeJSON(w, http.StatusBadRequest, errorBody{
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{
 			Error:   "INVALID_TOKEN",
 			Message: "This confirmation link is invalid or has already been used",
 		})
 	case errors.Is(err, ErrTokenExpired):
-		writeJSON(w, http.StatusGone, errorBody{
+		httpx.WriteJSON(w, http.StatusGone, errorBody{
 			Error:   "TOKEN_EXPIRED",
 			Message: "This confirmation link has expired",
 		})
 	case err != nil:
 		internalError(w, "activate user", err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]string{
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{
 			"status":  StatusActive,
 			"message": "Your account is confirmed. You can now sign in.",
 		})

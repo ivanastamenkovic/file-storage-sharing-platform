@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -64,12 +65,12 @@ type sessionClaims struct {
 func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	if email == "" || req.Password == "" {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "VALIDATION_ERROR", Message: "Email and password are required"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "VALIDATION_ERROR", Message: "Email and password are required"})
 		return
 	}
 
@@ -85,7 +86,7 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 	}
 	passwordOK := bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) == nil
 	if user == nil || !passwordOK {
-		writeJSON(w, http.StatusUnauthorized, errorBody{
+		httpx.WriteJSON(w, http.StatusUnauthorized, errorBody{
 			Error:   "INVALID_CREDENTIALS",
 			Message: "Email or password is incorrect",
 		})
@@ -93,7 +94,7 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if user.Status != StatusActive {
-		writeJSON(w, http.StatusForbidden, errorBody{
+		httpx.WriteJSON(w, http.StatusForbidden, errorBody{
 			Error:   "ACCOUNT_NOT_CONFIRMED",
 			Message: "Your account is not confirmed yet. Check your email for the confirmation link.",
 		})
@@ -108,7 +109,7 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 			user.PasswordSetAt().Add(s.passwordMaxAge).UTC().Format(time.RFC3339),
 			blockedUntil.UTC().Format(time.RFC3339),
 		)
-		writeJSON(w, http.StatusForbidden, map[string]any{
+		httpx.WriteJSON(w, http.StatusForbidden, map[string]any{
 			"error":        "PASSWORD_EXPIRED",
 			"message":      "Your password has expired and sign-in is temporarily blocked. Reset your password or recover your account with a magic link.",
 			"blockedUntil": blockedUntil,
@@ -141,14 +142,14 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.mailer.SendLoginCode(user.Email, user.FirstName, otp, s.otpTTL); err != nil {
 		log.Printf("send login code to user %s: %v", user.ID, err)
-		writeJSON(w, http.StatusBadGateway, errorBody{
+		httpx.WriteJSON(w, http.StatusBadGateway, errorBody{
 			Error:   "EMAIL_DELIVERY_FAILED",
 			Message: "We could not send your login code, please try again later",
 		})
 		return
 	}
 
-	writeJSON(w, http.StatusOK, loginResponse{
+	httpx.WriteJSON(w, http.StatusOK, loginResponse{
 		ChallengeID:      challengeID,
 		ExpiresInSeconds: int(s.otpTTL.Seconds()),
 		Message:          "We sent a one-time code to your email.",
@@ -158,25 +159,25 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 	var req verifyRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Request body must be valid JSON"})
 		return
 	}
 	otp := strings.TrimSpace(req.OTP)
 	if req.ChallengeID == "" || otp == "" {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "VALIDATION_ERROR", Message: "The one-time code is required"})
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "VALIDATION_ERROR", Message: "The one-time code is required"})
 		return
 	}
 
 	userID, attemptsLeft, err := s.challenges.Consume(r.Context(), req.ChallengeID, otp, time.Now().UTC(), s.otpMaxAttempts)
 	switch {
 	case errors.Is(err, ErrOTPExpired):
-		writeJSON(w, http.StatusGone, errorBody{Error: "OTP_EXPIRED", Message: "This code has expired. Sign in again to get a new one."})
+		httpx.WriteJSON(w, http.StatusGone, errorBody{Error: "OTP_EXPIRED", Message: "This code has expired. Sign in again to get a new one."})
 		return
 	case errors.Is(err, ErrOTPTooManyAttempt):
-		writeJSON(w, http.StatusTooManyRequests, errorBody{Error: "TOO_MANY_ATTEMPTS", Message: "Too many wrong codes. Sign in again to get a new one."})
+		httpx.WriteJSON(w, http.StatusTooManyRequests, errorBody{Error: "TOO_MANY_ATTEMPTS", Message: "Too many wrong codes. Sign in again to get a new one."})
 		return
 	case errors.Is(err, ErrOTPInvalid):
-		writeJSON(w, http.StatusUnauthorized, map[string]any{
+		httpx.WriteJSON(w, http.StatusUnauthorized, map[string]any{
 			"error":        "INVALID_OTP",
 			"message":      "The code is invalid or has already been used",
 			"attemptsLeft": attemptsLeft,
@@ -193,7 +194,7 @@ func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user.Status != StatusActive {
-		writeJSON(w, http.StatusForbidden, errorBody{Error: "ACCOUNT_NOT_CONFIRMED", Message: "Your account is not confirmed yet"})
+		httpx.WriteJSON(w, http.StatusForbidden, errorBody{Error: "ACCOUNT_NOT_CONFIRMED", Message: "Your account is not confirmed yet"})
 		return
 	}
 
@@ -202,7 +203,7 @@ func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "issue session", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, resp)
+	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
 func (s *loginService) issueSession(user *User, now time.Time) (sessionResponse, error) {
