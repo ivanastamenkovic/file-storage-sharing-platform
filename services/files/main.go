@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"log"
-	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -19,14 +18,8 @@ import (
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/service"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/storage"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/users"
 )
-
-// unlimitedQuota is a placeholder until the Users service quota endpoint is wired in.
-type unlimitedQuota struct{}
-
-func (unlimitedQuota) QuotaBytes(ctx context.Context, userID string) (int64, error) {
-	return math.MaxInt64, nil
-}
 
 // connectObjectStore retries for a while, because the store may still be starting.
 func connectObjectStore(ctx context.Context) (*storage.S3Store, error) {
@@ -65,6 +58,13 @@ func main() {
 	mongoURI := config.Getenv("MONGO_URI", "mongodb://localhost:27017")
 	mongoDB := config.Getenv("FILES_MONGO_DB", "files")
 
+	usersURL := config.Getenv("USERS_SERVICE_URL", "http://localhost:8081")
+
+	quotaTimeout, err := time.ParseDuration(config.Getenv("QUOTA_CHECK_TIMEOUT", "2s"))
+	if err != nil || quotaTimeout <= 0 {
+		log.Fatalf("invalid QUOTA_CHECK_TIMEOUT: %v", err)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -91,7 +91,8 @@ func main() {
 	}
 
 	folderService := service.NewFolderService(folderRepo).WithFiles(fileRepo)
-	fileService := service.NewFileService(fileRepo, folderRepo, objectStore, unlimitedQuota{})
+	quotaClient := users.NewQuotaClient(usersURL, quotaTimeout)
+	fileService := service.NewFileService(fileRepo, folderRepo, objectStore, quotaClient)
 	folderService.WithFileDeleter(fileService)
 
 	mux := http.NewServeMux()

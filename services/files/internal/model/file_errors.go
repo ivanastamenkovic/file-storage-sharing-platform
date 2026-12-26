@@ -26,4 +26,9 @@ var (
 		Code:    "QUOTA_EXCEEDED",
 		Message: "Not enough storage quota for this file",
 	}
+	ErrQuotaUnavailable = &AppError{
+		Status:  503,
+		Code:    "QUOTA_CHECK_UNAVAILABLE",
+		Message: "Storage quota could not be checked, please try again later",
+	}
 )
