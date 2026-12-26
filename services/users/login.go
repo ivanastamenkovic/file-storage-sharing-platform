@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/auth"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -55,11 +56,6 @@ type sessionResponse struct {
 	ExpiresAt          time.Time   `json:"expiresAt"`
 	MustChangePassword bool        `json:"mustChangePassword"`
 	User               sessionUser `json:"user"`
-}
-
-type sessionClaims struct {
-	Email string `json:"email"`
-	jwt.RegisteredClaims
 }
 
 func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
@@ -212,11 +208,11 @@ func (s *loginService) issueSession(user *User, now time.Time) (sessionResponse,
 	if err != nil {
 		return sessionResponse{}, err
 	}
-	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, sessionClaims{
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, auth.Claims{
 		Email: user.Email,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   user.ID,
-			Issuer:    sessionIssuer,
+			Issuer:    auth.SessionIssuer,
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(expiresAt),
 			ID:        jti,
