@@ -1,0 +1,149 @@
+package handler
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/service"
+)
+
+type fakeFiles struct {
+	file model.File
+}
+
+func (f *fakeFiles) Create(ctx context.Context, file *model.File) error {
+	f.file = *file
+	return nil
+}
+
+func (f *fakeFiles) UsedBytes(ctx context.Context, ownerID string) (int64, error) {
+	return f.file.Size, nil
+}
+
+func (f *fakeFiles) FindByID(ctx context.Context, id string) (*model.File, error) {
+	if id != f.file.ID {
+		return nil, repository.ErrNotFound
+	}
+	file := f.file
+	return &file, nil
+}
+
+func (f *fakeFiles) UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error {
+	f.file.Name = name
+	return nil
+}
+
+func (f *fakeFiles) UpdateContent(ctx context.Context, file *model.File, previousKey string) error {
+	f.file = *file
+	return nil
+}
+
+func (f *fakeFiles) Delete(ctx context.Context, id string) error {
+	return nil
+}
+
+type fakeObjects map[string][]byte
+
+func (o fakeObjects) Put(ctx context.Context, key string, r io.Reader, size int64, contentType string) error {
+	data, err := io.ReadAll(r)
+	o[key] = data
+	return err
+}
+
+func (o fakeObjects) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	return io.NopCloser(bytes.NewReader(o[key])), nil
+}
+
+func (o fakeObjects) Delete(ctx context.Context, key string) error {
+	delete(o, key)
+	return nil
+}
+
+type fakeQuota struct{}
+
+func (fakeQuota) QuotaBytes(ctx context.Context, userID string) (int64, error) {
+	return 1 << 30, nil
+}
+
+func sendFile(t *testing.T, mux *http.ServeMux, method, path, user, field string, data []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreateFormFile(field, "beleska.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(method, path, &body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	if user != "" {
+		req.Header.Set("X-User-Id", user)
+	}
+	res := httptest.NewRecorder()
+	mux.ServeHTTP(res, req)
+	return res
+}
+
+func TestUploadAndReplaceContent(t *testing.T) {
+	objects := fakeObjects{}
+	mux := http.NewServeMux()
+	NewFileHandler(service.NewFileService(&fakeFiles{}, nil, objects, fakeQuota{})).Register(mux)
+
+	res := sendFile(t, mux, http.MethodPost, "/files", "user-1", "file", []byte("staro"))
+	if res.Code != http.StatusCreated {
+		t.Fatalf("upload: got %d %s", res.Code, res.Body)
+	}
+	var uploaded model.File
+	if err := json.Unmarshal(res.Body.Bytes(), &uploaded); err != nil {
+		t.Fatal(err)
+	}
+	path := "/files/" + uploaded.ID + "/content"
+	tooLarge := bytes.Repeat([]byte("a"), int(model.MaxFileSize)+(2<<20))
+
+	tests := []struct {
+		name  string
+		path  string
+		user  string
+		field string
+		data  []byte
+		want  int
+	}{
+		{"no identity", path, "", "file", []byte("novo"), http.StatusUnauthorized},
+		{"another user", path, "user-2", "file", []byte("novo"), http.StatusNotFound},
+		{"missing file", "/files/nepostojeci-id/content", "user-1", "file", []byte("novo"), http.StatusNotFound},
+		{"missing file part", path, "user-1", "other", []byte("novo"), http.StatusBadRequest},
+		{"too large", path, "user-1", "file", tooLarge, http.StatusRequestEntityTooLarge},
+		{"new version", path, "user-1", "file", []byte("novi sadrzaj"), http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if res := sendFile(t, mux, http.MethodPut, tt.path, tt.user, tt.field, tt.data); res.Code != tt.want {
+				t.Fatalf("got %d %s, want %d", res.Code, res.Body, tt.want)
+			}
+		})
+	}
+
+	if len(objects) != 1 {
+		t.Fatalf("expected one stored object, got %d", len(objects))
+	}
+	for _, data := range objects {
+		if string(data) != "novi sadrzaj" {
+			t.Errorf("unexpected content %q", data)
+		}
+	}
+}

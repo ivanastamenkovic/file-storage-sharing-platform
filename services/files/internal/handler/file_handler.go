@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 
@@ -25,12 +26,12 @@ func NewFileHandler(svc *service.FileService) *FileHandler {
 func (h *FileHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /files", h.Upload)
 	mux.HandleFunc("GET /files/{id}/download", h.Download)
+	mux.HandleFunc("PUT /files/{id}/content", h.ReplaceContent)
 	mux.HandleFunc("PATCH /files/{id}", h.Rename)
 	mux.HandleFunc("DELETE /files/{id}", h.Delete)
 	mux.HandleFunc("GET /usage", h.Usage)
 }
 
-// Upload expects multipart/form-data with a "file" part and an optional "parentId" field.
 func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	ownerID := userID(r)
 	if ownerID == "" {
@@ -38,25 +39,12 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The file itself is limited in the service; this limit adds room for the multipart envelope.
-	r.Body = http.MaxBytesReader(w, r.Body, model.MaxFileSize+(1<<20))
-	if err := r.ParseMultipartForm(1 << 20); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			writeError(w, model.ErrFileTooLarge)
-			return
-		}
-		writeError(w, model.ErrInvalidRequest)
-		return
-	}
-	defer func() { _ = r.MultipartForm.RemoveAll() }()
-
-	part, header, err := r.FormFile("file")
+	part, header, err := parseUpload(w, r)
 	if err != nil {
-		writeError(w, model.ErrInvalidRequest)
+		writeError(w, err)
 		return
 	}
-	defer func() { _ = part.Close() }()
+	defer closeUpload(r, part)
 
 	file, err := h.svc.Upload(r.Context(), ownerID, r.FormValue("parentId"), header.Filename, part)
 	if err != nil {
@@ -141,4 +129,47 @@ func (h *FileHandler) Usage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, usage)
+}
+
+func (h *FileHandler) ReplaceContent(w http.ResponseWriter, r *http.Request) {
+	ownerID := userID(r)
+	if ownerID == "" {
+		writeError(w, model.ErrUnauthorized)
+		return
+	}
+
+	part, _, err := parseUpload(w, r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer closeUpload(r, part)
+
+	file, err := h.svc.ReplaceContent(r.Context(), ownerID, r.PathValue("id"), part)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, file)
+}
+
+func parseUpload(w http.ResponseWriter, r *http.Request) (multipart.File, *multipart.FileHeader, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, model.MaxFileSize+(1<<20))
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return nil, nil, model.ErrFileTooLarge
+		}
+		return nil, nil, model.ErrInvalidRequest
+	}
+	part, header, err := r.FormFile("file")
+	if err != nil {
+		return nil, nil, model.ErrInvalidRequest
+	}
+	return part, header, nil
+}
+
+func closeUpload(r *http.Request, part multipart.File) {
+	_ = part.Close()
+	_ = r.MultipartForm.RemoveAll()
 }
