@@ -184,6 +184,9 @@ func main() {
 
 	quotaSvc := &quotaService{users: store}
 
+	guard := &adminGuard{currentUser: changeSvc.currentUser}
+	adminMux := http.NewServeMux()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "users"})
@@ -201,6 +204,7 @@ func main() {
 	mux.HandleFunc("POST /logout", logoutSvc.logout)
 	mux.HandleFunc("GET /internal/sessions/{jti}", sessionCheckSvc.check)
 	mux.HandleFunc("GET /internal/users/{id}/quota", quotaSvc.get)
+	mux.Handle("/admin/", guard.protect(adminMux))
 
 	log.Printf("users service listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
