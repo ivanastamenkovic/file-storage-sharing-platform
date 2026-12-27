@@ -25,6 +25,7 @@ type registrationService struct {
 	appBaseURL   string
 	defaultQuota int64
 	tokenTTL     time.Duration
+	adminEmail   string
 }
 
 type registerRequest struct {
@@ -57,7 +58,7 @@ const (
 	maxNameLen        = 100
 	maxEmailLen       = 254
 	minPasswordLen    = 8
-	maxPasswordBytes  = 72 // bcrypt only uses the first 72 bytes
+	maxPasswordBytes  = 72
 	maxRequestBodyLen = 1 << 14
 )
 
@@ -102,7 +103,6 @@ func validateRegistration(req *registerRequest) map[string]string {
 	return fields
 }
 
-// passwordWeakness returns a user-facing reason the password is too weak, or "".
 func passwordWeakness(p string) string {
 	if len([]rune(p)) < minPasswordLen {
 		return "Password must be at least 8 characters long"
@@ -226,7 +226,6 @@ func (s *registrationService) register(w http.ResponseWriter, r *http.Request) {
 	link := s.appBaseURL + "/confirm?token=" + token
 	if err := s.mailer.SendConfirmation(user.Email, user.FirstName, link, s.tokenTTL); err != nil {
 		log.Printf("send confirmation to user %s: %v", user.ID, err)
-		// Roll back so the person can register again with the same email.
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if delErr := s.store.Delete(ctx, user.ID); delErr != nil {
@@ -271,6 +270,9 @@ func (s *registrationService) confirm(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		internalError(w, "activate user", err)
 	default:
+		if err := ensureAdmin(r.Context(), s.store, s.adminEmail); err != nil {
+			log.Printf("grant admin role: %v", err)
+		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{
 			"status":  StatusActive,
 			"message": "Your account is confirmed. You can now sign in.",

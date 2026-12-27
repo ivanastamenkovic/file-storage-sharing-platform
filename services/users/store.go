@@ -203,3 +203,22 @@ func (s *userStore) Activate(ctx context.Context, tokenHash string, now time.Tim
 	}
 	return nil
 }
+
+func (s *userStore) GrantAdmin(ctx context.Context, email string) (string, error) {
+	var u User
+	err := s.users.FindOneAndUpdate(ctx,
+		bson.D{
+			{Key: "email", Value: email},
+			{Key: "status", Value: StatusActive},
+			{Key: "role", Value: bson.D{{Key: "$ne", Value: RoleAdmin}}},
+		},
+		bson.D{{Key: "$set", Value: bson.D{{Key: "role", Value: RoleAdmin}}}},
+	).Decode(&u)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return "", ErrUserNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return u.ID, nil
+}

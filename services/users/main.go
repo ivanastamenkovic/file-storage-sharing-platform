@@ -70,6 +70,10 @@ func main() {
 	if err != nil || passwordExpiredLockout < 0 {
 		log.Fatalf("invalid PASSWORD_EXPIRED_LOCKOUT: %v", err)
 	}
+	adminEmail, err := parseAdminEmail(os.Getenv("ADMIN_EMAIL"))
+	if err != nil {
+		log.Fatalf("invalid ADMIN_EMAIL: %v", err)
+	}
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if len(jwtSecret) < 32 {
 		log.Fatal("JWT_SECRET must be set and at least 32 characters long")
@@ -87,6 +91,9 @@ func main() {
 	store, err := newUserStore(ctx, db)
 	if err != nil {
 		log.Fatalf("could not prepare users collection: %v", err)
+	}
+	if err := ensureAdmin(ctx, store, adminEmail); err != nil {
+		log.Fatalf("could not prepare administrator: %v", err)
 	}
 	challenges, err := newChallengeStore(ctx, db)
 	cancel()
@@ -123,6 +130,7 @@ func main() {
 		appBaseURL:   appBaseURL,
 		defaultQuota: quota,
 		tokenTTL:     tokenTTL,
+		adminEmail:   adminEmail,
 	}
 
 	auth := &loginService{
