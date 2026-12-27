@@ -16,15 +16,21 @@ const (
 	QuotaRequestRejected = "REJECTED"
 )
 
-var ErrQuotaRequestPending = errors.New("user already has a pending quota request")
+var (
+	ErrQuotaRequestPending  = errors.New("user already has a pending quota request")
+	ErrQuotaRequestNotFound = errors.New("quota request not found")
+	ErrQuotaRequestDecided  = errors.New("quota request has already been decided")
+)
 
 type QuotaRequest struct {
-	ID                  string    `bson:"_id" json:"id"`
-	UserID              string    `bson:"userId" json:"userId"`
-	CurrentQuotaBytes   int64     `bson:"currentQuotaBytes" json:"currentQuotaBytes"`
-	RequestedQuotaBytes int64     `bson:"requestedQuotaBytes" json:"requestedQuotaBytes"`
-	Status              string    `bson:"status" json:"status"`
-	CreatedAt           time.Time `bson:"createdAt" json:"createdAt"`
+	ID                  string     `bson:"_id" json:"id"`
+	UserID              string     `bson:"userId" json:"userId"`
+	CurrentQuotaBytes   int64      `bson:"currentQuotaBytes" json:"currentQuotaBytes"`
+	RequestedQuotaBytes int64      `bson:"requestedQuotaBytes" json:"requestedQuotaBytes"`
+	Status              string     `bson:"status" json:"status"`
+	CreatedAt           time.Time  `bson:"createdAt" json:"createdAt"`
+	DecidedAt           *time.Time `bson:"decidedAt,omitempty" json:"decidedAt,omitempty"`
+	DecidedBy           string     `bson:"decidedBy,omitempty" json:"-"`
 }
 
 type QuotaRequestWithUser struct {
@@ -119,4 +125,43 @@ func (s *quotaRequestStore) ListAll(ctx context.Context, status string) ([]Quota
 		return nil, err
 	}
 	return requests, nil
+}
+
+func (s *quotaRequestStore) Decide(ctx context.Context, id, status, adminID string, now time.Time) (*QuotaRequest, error) {
+	var request QuotaRequest
+	err := s.requests.FindOneAndUpdate(ctx,
+		bson.D{{Key: "_id", Value: id}, {Key: "status", Value: QuotaRequestPending}},
+		bson.D{{Key: "$set", Value: bson.D{
+			{Key: "status", Value: status},
+			{Key: "decidedAt", Value: now},
+			{Key: "decidedBy", Value: adminID},
+		}}},
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
+	).Decode(&request)
+	if err == nil {
+		return &request, nil
+	}
+	if !errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, err
+	}
+
+	count, err := s.requests.CountDocuments(ctx, bson.D{{Key: "_id", Value: id}})
+	if err != nil {
+		return nil, err
+	}
+	if count == 0 {
+		return nil, ErrQuotaRequestNotFound
+	}
+	return nil, ErrQuotaRequestDecided
+}
+
+func (s *quotaRequestStore) Reopen(ctx context.Context, id string) error {
+	_, err := s.requests.UpdateOne(ctx,
+		bson.D{{Key: "_id", Value: id}, {Key: "status", Value: QuotaRequestApproved}},
+		bson.D{
+			{Key: "$set", Value: bson.D{{Key: "status", Value: QuotaRequestPending}}},
+			{Key: "$unset", Value: bson.D{{Key: "decidedAt", Value: ""}, {Key: "decidedBy", Value: ""}}},
+		},
+	)
+	return err
 }
