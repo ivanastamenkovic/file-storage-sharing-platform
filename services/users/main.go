@@ -220,6 +220,7 @@ func main() {
 	mux.HandleFunc("POST /magic-link/verify", magicSvc.verify)
 	mux.HandleFunc("POST /logout", logoutSvc.logout)
 	mux.HandleFunc("POST /quota-requests", quotaRequestSvc.create)
+	mux.HandleFunc("GET /quota-requests", quotaRequestSvc.list)
 	mux.HandleFunc("GET /internal/sessions/{jti}", sessionCheckSvc.check)
 	mux.HandleFunc("GET /internal/users/{id}/quota", quotaSvc.get)
 	mux.Handle("/admin/", guard.protect(adminMux))
