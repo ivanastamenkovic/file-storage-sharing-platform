@@ -88,6 +88,7 @@ func main() {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "gateway"})
 	})
 	mux.Handle("/api/users/internal/", http.NotFoundHandler())
+	mux.Handle("/api/files/internal/", http.NotFoundHandler())
 	mux.Handle("/api/users/", proxyTo(usersURL, "/api/users"))
 	mux.Handle("/api/files/", requireAuth(secret, checker, proxyTo(filesURL, "/api/files")))
 	mux.Handle("/api/notifications/", requireAuth(secret, checker, proxyTo(notificationsURL, "/api/notifications")))

@@ -14,3 +14,8 @@ type File struct {
 	CreatedAt   time.Time `bson:"created_at" json:"createdAt"`
 	UpdatedAt   time.Time `bson:"updated_at" json:"updatedAt"`
 }
+
+type OwnerUsage struct {
+	UserID    string `bson:"_id" json:"userId"`
+	UsedBytes int64  `bson:"total" json:"usedBytes"`
+}

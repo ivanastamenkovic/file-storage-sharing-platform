@@ -33,6 +33,18 @@ func (s *fakeStore) Create(ctx context.Context, f *model.Folder) error {
 	return nil
 }
 
+func (s *fakeFileStore) UsedBytesByOwner(ctx context.Context) ([]model.OwnerUsage, error) {
+	totals := map[string]int64{}
+	for _, f := range s.files {
+		totals[f.OwnerID] += f.Size
+	}
+	usage := []model.OwnerUsage{}
+	for ownerID, total := range totals {
+		usage = append(usage, model.OwnerUsage{UserID: ownerID, UsedBytes: total})
+	}
+	return usage, nil
+}
+
 func (s *fakeStore) FindByID(ctx context.Context, id string) (*model.Folder, error) {
 	f, ok := s.folders[id]
 	if !ok {

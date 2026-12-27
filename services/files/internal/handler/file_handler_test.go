@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +28,10 @@ func (f *fakeFiles) Create(ctx context.Context, file *model.File) error {
 
 func (f *fakeFiles) UsedBytes(ctx context.Context, ownerID string) (int64, error) {
 	return f.file.Size, nil
+}
+
+func (f *fakeFiles) UsedBytesByOwner(ctx context.Context) ([]model.OwnerUsage, error) {
+	return []model.OwnerUsage{{UserID: f.file.OwnerID, UsedBytes: f.file.Size}}, nil
 }
 
 func (f *fakeFiles) FindByID(ctx context.Context, id string) (*model.File, error) {
@@ -145,5 +150,19 @@ func TestUploadAndReplaceContent(t *testing.T) {
 		if string(data) != "novi sadrzaj" {
 			t.Errorf("unexpected content %q", data)
 		}
+	}
+}
+
+func TestUsageByOwner(t *testing.T) {
+	files := &fakeFiles{file: model.File{ID: "1", OwnerID: "user-1", Size: 42}}
+	mux := http.NewServeMux()
+	NewFileHandler(service.NewFileService(files, nil, fakeObjects{}, fakeQuota{})).Register(mux)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/internal/usage", nil))
+
+	want := `{"usage":[{"userId":"user-1","usedBytes":42}]}`
+	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
+		t.Fatalf("got %d %s, want 200 %s", rec.Code, got, want)
 	}
 }

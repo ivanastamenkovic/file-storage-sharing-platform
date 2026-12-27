@@ -19,6 +19,7 @@ import (
 type FileStore interface {
 	Create(ctx context.Context, f *model.File) error
 	UsedBytes(ctx context.Context, ownerID string) (int64, error)
+	UsedBytesByOwner(ctx context.Context) ([]model.OwnerUsage, error)
 	FindByID(ctx context.Context, id string) (*model.File, error)
 	UpdateName(ctx context.Context, id, name string, updatedAt time.Time) error
 	UpdateContent(ctx context.Context, f *model.File, previousKey string) error
@@ -132,6 +133,10 @@ func (s *FileService) Usage(ctx context.Context, ownerID string) (*StorageUsage,
 		return nil, err
 	}
 	return &StorageUsage{QuotaBytes: quota, UsedBytes: used}, nil
+}
+
+func (s *FileService) UsageByOwner(ctx context.Context) ([]model.OwnerUsage, error) {
+	return s.files.UsedBytesByOwner(ctx)
 }
 
 func (s *FileService) checkQuota(ctx context.Context, ownerID string, size int64) error {

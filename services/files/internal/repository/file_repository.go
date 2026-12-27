@@ -100,6 +100,26 @@ func (r *FileRepository) UsedBytes(ctx context.Context, ownerID string) (int64, 
 	return result[0].Total, nil
 }
 
+func (r *FileRepository) UsedBytesByOwner(ctx context.Context) ([]model.OwnerUsage, error) {
+	pipeline := mongo.Pipeline{
+		{{Key: "$group", Value: bson.D{
+			{Key: "_id", Value: "$owner_id"},
+			{Key: "total", Value: bson.D{{Key: "$sum", Value: "$size"}}},
+		}}},
+	}
+
+	cursor, err := r.coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, err
+	}
+
+	usage := []model.OwnerUsage{}
+	if err := cursor.All(ctx, &usage); err != nil {
+		return nil, err
+	}
+	return usage, nil
+}
+
 func (r *FileRepository) Delete(ctx context.Context, id string) error {
 	res, err := r.coll.DeleteOne(ctx, bson.M{"_id": id})
 	if err != nil {
