@@ -30,6 +30,7 @@ func (h *FileHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /files/{id}", h.Rename)
 	mux.HandleFunc("DELETE /files/{id}", h.Delete)
 	mux.HandleFunc("GET /usage", h.Usage)
+	mux.HandleFunc("GET /internal/usage", h.UsageByOwner)
 }
 
 func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
@@ -129,6 +130,15 @@ func (h *FileHandler) Usage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, usage)
+}
+
+func (h *FileHandler) UsageByOwner(w http.ResponseWriter, r *http.Request) {
+	usage, err := h.svc.UsageByOwner(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string][]model.OwnerUsage{"usage": usage})
 }
 
 func (h *FileHandler) ReplaceContent(w http.ResponseWriter, r *http.Request) {
