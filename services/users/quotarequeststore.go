@@ -29,12 +29,18 @@ type quotaRequestStore struct {
 
 func newQuotaRequestStore(ctx context.Context, db *mongo.Database) (*quotaRequestStore, error) {
 	requests := db.Collection("quota_requests")
-	_, err := requests.Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys: bson.D{{Key: "userId", Value: 1}},
-		Options: options.Index().
-			SetUnique(true).
-			SetPartialFilterExpression(bson.D{{Key: "status", Value: QuotaRequestPending}}).
-			SetName("one_pending_per_user"),
+	_, err := requests.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys: bson.D{{Key: "userId", Value: 1}},
+			Options: options.Index().
+				SetUnique(true).
+				SetPartialFilterExpression(bson.D{{Key: "status", Value: QuotaRequestPending}}).
+				SetName("one_pending_per_user"),
+		},
+		{
+			Keys:    bson.D{{Key: "userId", Value: 1}, {Key: "createdAt", Value: -1}},
+			Options: options.Index().SetName("user_newest_first"),
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -48,4 +54,19 @@ func (s *quotaRequestStore) Create(ctx context.Context, request *QuotaRequest) e
 		return ErrQuotaRequestPending
 	}
 	return err
+}
+
+func (s *quotaRequestStore) ListByUser(ctx context.Context, userID string) ([]QuotaRequest, error) {
+	cursor, err := s.requests.Find(ctx,
+		bson.D{{Key: "userId", Value: userID}},
+		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}),
+	)
+	if err != nil {
+		return nil, err
+	}
+	requests := []QuotaRequest{}
+	if err := cursor.All(ctx, &requests); err != nil {
+		return nil, err
+	}
+	return requests, nil
 }

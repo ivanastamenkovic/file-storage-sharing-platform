@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,6 +21,16 @@ func (s *fakeQuotaRequests) Create(ctx context.Context, request *QuotaRequest) e
 	}
 	s.created = append(s.created, request)
 	return nil
+}
+
+func (s *fakeQuotaRequests) ListByUser(ctx context.Context, userID string) ([]QuotaRequest, error) {
+	result := []QuotaRequest{}
+	for _, request := range s.created {
+		if request.UserID == userID {
+			result = append(result, *request)
+		}
+	}
+	return result, nil
 }
 
 func sendQuotaRequest(svc *quotaRequestService, body string) *httptest.ResponseRecorder {
@@ -74,5 +85,44 @@ func TestCreateQuotaRequest(t *testing.T) {
 				t.Errorf("second pending request: got %d, want %d", rec.Code, http.StatusConflict)
 			}
 		})
+	}
+}
+
+func TestListQuotaRequestsReturnsOnlyOwn(t *testing.T) {
+	store := &fakeQuotaRequests{created: []*QuotaRequest{
+		{ID: "r1", UserID: "u1", Status: QuotaRequestPending},
+		{ID: "r2", UserID: "u2", Status: QuotaRequestPending},
+	}}
+	tests := []struct {
+		userID string
+		want   int
+	}{
+		{"u1", 1},
+		{"u3", 0},
+	}
+	for _, tt := range tests {
+		svc := &quotaRequestService{
+			requests: store,
+			currentUser: func(http.ResponseWriter, *http.Request) (*User, bool) {
+				return &User{ID: tt.userID}, true
+			},
+		}
+		rec := httptest.NewRecorder()
+		svc.list(rec, httptest.NewRequest(http.MethodGet, "/quota-requests?userId=u2", nil))
+
+		var got struct {
+			Requests []QuotaRequest `json:"requests"`
+		}
+		if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != http.StatusOK || got.Requests == nil || len(got.Requests) != tt.want {
+			t.Fatalf("%s: got %d and %+v, want %d requests", tt.userID, rec.Code, got.Requests, tt.want)
+		}
+		for _, request := range got.Requests {
+			if request.UserID != tt.userID {
+				t.Errorf("%s sees a request of %s", tt.userID, request.UserID)
+			}
+		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 type quotaRequestService struct {
 	requests interface {
 		Create(ctx context.Context, request *QuotaRequest) error
+		ListByUser(ctx context.Context, userID string) ([]QuotaRequest, error)
 	}
 	currentUser func(w http.ResponseWriter, r *http.Request) (*User, bool)
 	maxQuota    int64
@@ -78,4 +79,17 @@ func (s *quotaRequestService) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, request)
+}
+
+func (s *quotaRequestService) list(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
+	requests, err := s.requests.ListByUser(r.Context(), user.ID)
+	if err != nil {
+		internalError(w, "list quota requests", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string][]QuotaRequest{"requests": requests})
 }
