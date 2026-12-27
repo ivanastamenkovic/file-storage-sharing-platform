@@ -226,6 +226,8 @@ func main() {
 	}
 
 	adminMux.HandleFunc("GET /admin/users", adminUsersSvc.list)
+	adminQuotaRequestsSvc := &adminQuotaRequestsService{requests: quotaRequests}
+	adminMux.HandleFunc("GET /admin/quota-requests", adminQuotaRequestsSvc.list)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
