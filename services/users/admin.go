@@ -12,6 +12,13 @@ import (
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 )
 
+type adminIDKey struct{}
+
+func adminID(ctx context.Context) string {
+	id, _ := ctx.Value(adminIDKey{}).(string)
+	return id
+}
+
 type adminGuard struct {
 	currentUser func(w http.ResponseWriter, r *http.Request) (*User, bool)
 }
@@ -33,7 +40,7 @@ func (g *adminGuard) protect(next http.Handler) http.Handler {
 		}
 		log.Printf("event=admin_activity at=%s user_id=%s method=%s path=%q",
 			time.Now().UTC().Format(time.RFC3339), user.ID, r.Method, r.URL.Path)
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), adminIDKey{}, user.ID)))
 	})
 }
 

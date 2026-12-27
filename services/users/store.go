@@ -242,3 +242,17 @@ func (s *userStore) List(ctx context.Context) ([]User, error) {
 	}
 	return users, nil
 }
+
+func (s *userStore) SetQuota(ctx context.Context, id string, quotaBytes int64) error {
+	res, err := s.users.UpdateOne(ctx,
+		bson.D{{Key: "_id", Value: id}},
+		bson.D{{Key: "$set", Value: bson.D{{Key: "storageQuotaBytes", Value: quotaBytes}}}},
+	)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
