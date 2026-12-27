@@ -30,6 +30,7 @@ func main() {
 	if err != nil || maxQuota < quota {
 		log.Fatalf("invalid MAX_STORAGE_QUOTA_BYTES, it must be a number not lower than the default quota: %v", err)
 	}
+
 	tokenTTL, err := time.ParseDuration(config.Getenv("CONFIRMATION_TOKEN_TTL", "24h"))
 	if err != nil || tokenTTL <= 0 {
 		log.Fatalf("invalid CONFIRMATION_TOKEN_TTL: %v", err)
@@ -43,22 +44,27 @@ func main() {
 	if err != nil || otpMaxAttempts <= 0 {
 		log.Fatalf("invalid OTP_MAX_ATTEMPTS: %v", err)
 	}
+
 	sessionTTL, err := time.ParseDuration(config.Getenv("SESSION_TTL", "24h"))
 	if err != nil || sessionTTL <= 0 {
 		log.Fatalf("invalid SESSION_TTL: %v", err)
 	}
+
 	passwordResetTTL, err := time.ParseDuration(config.Getenv("PASSWORD_RESET_TOKEN_TTL", "15m"))
 	if err != nil || passwordResetTTL <= 0 {
 		log.Fatalf("invalid PASSWORD_RESET_TOKEN_TTL: %v", err)
 	}
+
 	magicLinkTTL, err := time.ParseDuration(config.Getenv("MAGIC_LINK_TTL", "10m"))
 	if err != nil || magicLinkTTL <= 0 {
 		log.Fatalf("invalid MAGIC_LINK_TTL: %v", err)
 	}
+
 	authEmailCooldown, err := time.ParseDuration(config.Getenv("AUTH_EMAIL_COOLDOWN", "60s"))
 	if err != nil || authEmailCooldown < 0 {
 		log.Fatalf("invalid AUTH_EMAIL_COOLDOWN: %v", err)
 	}
+
 	passwordMinAge, err := time.ParseDuration(config.Getenv("PASSWORD_MIN_AGE", "24h"))
 	if err != nil || passwordMinAge < 0 {
 		log.Fatalf("invalid PASSWORD_MIN_AGE: %v", err)
@@ -70,18 +76,27 @@ func main() {
 	if passwordMaxAge > 0 && passwordMaxAge <= passwordMinAge {
 		log.Fatal("PASSWORD_MAX_AGE must be longer than PASSWORD_MIN_AGE")
 	}
+
 	passwordExpiredLockout, err := time.ParseDuration(config.Getenv("PASSWORD_EXPIRED_LOCKOUT", "24h"))
 	if err != nil || passwordExpiredLockout < 0 {
 		log.Fatalf("invalid PASSWORD_EXPIRED_LOCKOUT: %v", err)
 	}
+
+	usageTimeout, err := time.ParseDuration(config.Getenv("USAGE_FETCH_TIMEOUT", "2s"))
+	if err != nil || usageTimeout <= 0 {
+		log.Fatalf("invalid USAGE_FETCH_TIMEOUT: %v", err)
+	}
+
 	adminEmail, err := parseAdminEmail(os.Getenv("ADMIN_EMAIL"))
 	if err != nil {
 		log.Fatalf("invalid ADMIN_EMAIL: %v", err)
 	}
+
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if len(jwtSecret) < 32 {
 		log.Fatal("JWT_SECRET must be set and at least 32 characters long")
 	}
+
 	dummyHash, err := bcrypt.GenerateFromPassword([]byte("timing-equalizer"), bcrypt.DefaultCost)
 	if err != nil {
 		log.Fatalf("could not prepare password hashing: %v", err)
@@ -99,6 +114,7 @@ func main() {
 	if err := ensureAdmin(ctx, store, adminEmail); err != nil {
 		log.Fatalf("could not prepare administrator: %v", err)
 	}
+
 	challenges, err := newChallengeStore(ctx, db)
 	cancel()
 	if err != nil {
@@ -203,6 +219,13 @@ func main() {
 
 	guard := &adminGuard{currentUser: changeSvc.currentUser}
 	adminMux := http.NewServeMux()
+
+	adminUsersSvc := &adminUsersService{
+		users: store,
+		usage: newUsageClient(config.Getenv("FILES_SERVICE_URL", "http://localhost:8082"), usageTimeout),
+	}
+
+	adminMux.HandleFunc("GET /admin/users", adminUsersSvc.list)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
