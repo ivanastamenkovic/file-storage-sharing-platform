@@ -1,0 +1,81 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
+)
+
+type quotaRequestService struct {
+	requests interface {
+		Create(ctx context.Context, request *QuotaRequest) error
+	}
+	currentUser func(w http.ResponseWriter, r *http.Request) (*User, bool)
+	maxQuota    int64
+}
+
+type createQuotaRequest struct {
+	QuotaBytes int64 `json:"quotaBytes"`
+}
+
+func (s *quotaRequestService) validate(requested, current int64) string {
+	if requested <= current {
+		return "Requested quota must be higher than your current quota"
+	}
+	if requested > s.maxQuota {
+		return "Requested quota is higher than the maximum allowed quota"
+	}
+	return ""
+}
+
+func (s *quotaRequestService) create(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
+
+	var req createQuotaRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyLen)).Decode(&req); err != nil {
+		httpx.WriteJSON(w, http.StatusBadRequest, errorBody{Error: "INVALID_BODY", Message: "Requested quota must be a whole number of bytes"})
+		return
+	}
+	if msg := s.validate(req.QuotaBytes, user.StorageQuotaBytes); msg != "" {
+		httpx.WriteJSON(w, http.StatusBadRequest, validationErrorBody{
+			Error:   "VALIDATION_ERROR",
+			Message: msg,
+			Fields:  map[string]string{"quotaBytes": msg},
+		})
+		return
+	}
+
+	id, err := newID()
+	if err != nil {
+		internalError(w, "generate quota request id", err)
+		return
+	}
+	request := &QuotaRequest{
+		ID:                  id,
+		UserID:              user.ID,
+		CurrentQuotaBytes:   user.StorageQuotaBytes,
+		RequestedQuotaBytes: req.QuotaBytes,
+		Status:              QuotaRequestPending,
+		CreatedAt:           time.Now().UTC(),
+	}
+	err = s.requests.Create(r.Context(), request)
+	if errors.Is(err, ErrQuotaRequestPending) {
+		httpx.WriteJSON(w, http.StatusConflict, errorBody{
+			Error:   "QUOTA_REQUEST_PENDING",
+			Message: "You already have a request waiting for a decision",
+		})
+		return
+	}
+	if err != nil {
+		internalError(w, "create quota request", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, request)
+}

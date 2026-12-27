@@ -26,6 +26,10 @@ func main() {
 	if err != nil || quota <= 0 {
 		log.Fatalf("invalid DEFAULT_STORAGE_QUOTA_BYTES: %v", err)
 	}
+	maxQuota, err := strconv.ParseInt(config.Getenv("MAX_STORAGE_QUOTA_BYTES", "53687091200"), 10, 64)
+	if err != nil || maxQuota < quota {
+		log.Fatalf("invalid MAX_STORAGE_QUOTA_BYTES, it must be a number not lower than the default quota: %v", err)
+	}
 	tokenTTL, err := time.ParseDuration(config.Getenv("CONFIRMATION_TOKEN_TTL", "24h"))
 	if err != nil || tokenTTL <= 0 {
 		log.Fatalf("invalid CONFIRMATION_TOKEN_TTL: %v", err)
@@ -115,6 +119,13 @@ func main() {
 		log.Fatalf("could not prepare revoked tokens collection: %v", err)
 	}
 
+	quotaCtx, quotaCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	quotaRequests, err := newQuotaRequestStore(quotaCtx, db)
+	quotaCancel()
+	if err != nil {
+		log.Fatalf("could not prepare quota requests collection: %v", err)
+	}
+
 	mailer := newSMTPMailer(
 		config.Getenv("SMTP_HOST", "localhost"),
 		config.Getenv("SMTP_PORT", "1025"),
@@ -184,6 +195,12 @@ func main() {
 
 	quotaSvc := &quotaService{users: store}
 
+	quotaRequestSvc := &quotaRequestService{
+		requests:    quotaRequests,
+		currentUser: changeSvc.currentUser,
+		maxQuota:    maxQuota,
+	}
+
 	guard := &adminGuard{currentUser: changeSvc.currentUser}
 	adminMux := http.NewServeMux()
 
@@ -202,6 +219,7 @@ func main() {
 	mux.HandleFunc("POST /magic-link/request", magicSvc.request)
 	mux.HandleFunc("POST /magic-link/verify", magicSvc.verify)
 	mux.HandleFunc("POST /logout", logoutSvc.logout)
+	mux.HandleFunc("POST /quota-requests", quotaRequestSvc.create)
 	mux.HandleFunc("GET /internal/sessions/{jti}", sessionCheckSvc.check)
 	mux.HandleFunc("GET /internal/users/{id}/quota", quotaSvc.get)
 	mux.Handle("/admin/", guard.protect(adminMux))
