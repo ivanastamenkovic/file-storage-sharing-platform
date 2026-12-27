@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
 
 func TestParseAdminEmail(t *testing.T) {
 	tests := []struct {
@@ -19,5 +23,44 @@ func TestParseAdminEmail(t *testing.T) {
 		if got != tt.want || (err != nil) != tt.wantErr {
 			t.Errorf("%q: got %q, error %v", tt.value, got, err)
 		}
+	}
+}
+
+func TestAdminGuard(t *testing.T) {
+	tests := []struct {
+		name       string
+		user       *User
+		wantStatus int
+		wantCalled bool
+	}{
+		{"no session", nil, http.StatusUnauthorized, false},
+		{"regular user", &User{ID: "u1", Role: RoleUser}, http.StatusForbidden, false},
+		{"account without role", &User{ID: "u2"}, http.StatusForbidden, false},
+		{"administrator", &User{ID: "u3", Role: RoleAdmin}, http.StatusOK, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			guard := &adminGuard{currentUser: func(w http.ResponseWriter, r *http.Request) (*User, bool) {
+				if tt.user == nil {
+					writeUnauthenticated(w)
+					return nil, false
+				}
+				return tt.user, true
+			}}
+			called := false
+			handler := guard.protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				called = true
+			}))
+
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/users", nil))
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status: got %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if called != tt.wantCalled {
+				t.Errorf("handler called: got %v, want %v", called, tt.wantCalled)
+			}
+		})
 	}
 }

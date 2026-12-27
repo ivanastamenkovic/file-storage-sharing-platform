@@ -4,10 +4,36 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/http"
 	"net/mail"
 	"strings"
 	"time"
+
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 )
+
+type adminGuard struct {
+	currentUser func(w http.ResponseWriter, r *http.Request) (*User, bool)
+}
+
+func (g *adminGuard) protect(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, ok := g.currentUser(w, r)
+		if !ok {
+			return
+		}
+		if user.EffectiveRole() != RoleAdmin {
+			log.Printf("event=access_denied reason=not_admin at=%s user_id=%s method=%s path=%q",
+				time.Now().UTC().Format(time.RFC3339), user.ID, r.Method, r.URL.Path)
+			httpx.WriteJSON(w, http.StatusForbidden, errorBody{
+				Error:   "FORBIDDEN",
+				Message: "You do not have permission to perform this action",
+			})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 func parseAdminEmail(value string) (string, error) {
 	email := strings.ToLower(strings.TrimSpace(value))
