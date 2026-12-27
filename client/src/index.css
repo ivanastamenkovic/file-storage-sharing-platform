@@ -617,3 +617,26 @@ a {
   margin-top: 6px;
   accent-color: var(--brand);
 }
+
+.section-header select {
+  font: inherit;
+  margin-top: 24px;
+  padding: 6px 10px;
+  border: 1px solid #c4cad6;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.admin-item {
+  flex-wrap: wrap;
+}
+
+.admin-person {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-person .folder-meta {
+  display: block;
+}
