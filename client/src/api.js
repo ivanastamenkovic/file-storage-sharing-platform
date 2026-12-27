@@ -134,6 +134,14 @@ export function fetchAdminQuotaRequests(token, status) {
   return requestJSON(`/api/users/admin/quota-requests${query}`, { token }, 'Could not load quota requests')
 }
 
+export function decideQuotaRequest(token, requestId, status) {
+  return requestJSON(
+    `/api/users/admin/quota-requests/${encodeURIComponent(requestId)}/decision`,
+    { method: 'POST', body: { status }, token },
+    'Could not save the decision',
+  )
+}
+
 export function createFolder(token, name, parentId) {
   return requestJSON(
     '/api/files/folders',
