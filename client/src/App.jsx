@@ -9,6 +9,7 @@ import MagicLinkRequestPage from './MagicLinkRequestPage'
 import MagicLinkPage from './MagicLinkPage'
 import FoldersPage from './FoldersPage'
 import StoragePage from './StoragePage'
+import AdminPage from './AdminPage'
 import { CloudIcon } from './icons'
 import { clearSession, getSession } from './session'
 import { logout } from './api'
@@ -26,6 +27,7 @@ const ROUTES = {
   '/magic-link': MagicLinkPage,
   '/notifications': NotificationsPage,
   '/storage': StoragePage,
+  '/admin': AdminPage,
   [CHANGE_PASSWORD_PATH]: ChangePasswordPage,
 }
 
@@ -65,6 +67,7 @@ export default function App() {
         { href: '/', label: 'Files' },
         { href: '/notifications', label: 'Notifications' },
         { href: '/storage', label: 'Storage' },
+        ...(session.user.role === 'ADMIN' ? [{ href: '/admin', label: 'Admin' }] : []),
         { href: CHANGE_PASSWORD_PATH, label: 'Change password' },
       ]
       : [

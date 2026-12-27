@@ -125,6 +125,15 @@ export function submitQuotaRequest(token, quotaBytes) {
   )
 }
 
+export function fetchAdminUsers(token) {
+  return requestJSON('/api/users/admin/users', { token }, 'Could not load users')
+}
+
+export function fetchAdminQuotaRequests(token, status) {
+  const query = status ? `?status=${encodeURIComponent(status)}` : ''
+  return requestJSON(`/api/users/admin/quota-requests${query}`, { token }, 'Could not load quota requests')
+}
+
 export function createFolder(token, name, parentId) {
   return requestJSON(
     '/api/files/folders',

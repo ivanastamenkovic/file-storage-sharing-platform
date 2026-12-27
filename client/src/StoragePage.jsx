@@ -1,16 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchQuotaRequests, fetchStorageUsage, submitQuotaRequest } from './api'
 import { formatSize } from './fileRules'
+import { STATUS_LABELS } from './quotaStatus'
 import { clearSession, getSession } from './session'
 import StorageUsage from './StorageUsage'
 
 const GB = 1024 ** 3
-
-const STATUS_LABELS = {
-  PENDING: 'Pending',
-  APPROVED: 'Approved',
-  REJECTED: 'Rejected',
-}
 
 function validateQuota(value, currentBytes, maxBytes) {
   if (!/^\d+$/.test(value.trim())) return 'Enter a whole number of GB'
