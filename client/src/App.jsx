@@ -8,6 +8,7 @@ import ChangePasswordPage from './ChangePasswordPage'
 import MagicLinkRequestPage from './MagicLinkRequestPage'
 import MagicLinkPage from './MagicLinkPage'
 import FoldersPage from './FoldersPage'
+import StoragePage from './StoragePage'
 import { CloudIcon } from './icons'
 import { clearSession, getSession } from './session'
 import { logout } from './api'
@@ -24,6 +25,7 @@ const ROUTES = {
   '/request-magic-link': MagicLinkRequestPage,
   '/magic-link': MagicLinkPage,
   '/notifications': NotificationsPage,
+  '/storage': StoragePage,
   [CHANGE_PASSWORD_PATH]: ChangePasswordPage,
 }
 
@@ -59,12 +61,13 @@ export default function App() {
   const nav = passwordExpired
     ? []
     : session
-    ? [
+      ? [
         { href: '/', label: 'Files' },
         { href: '/notifications', label: 'Notifications' },
+        { href: '/storage', label: 'Storage' },
         { href: CHANGE_PASSWORD_PATH, label: 'Change password' },
       ]
-    : [
+      : [
         { href: '/login', label: 'Sign in' },
         { href: '/register', label: 'Register' },
       ]
