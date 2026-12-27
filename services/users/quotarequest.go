@@ -91,5 +91,9 @@ func (s *quotaRequestService) list(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "list quota requests", err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string][]QuotaRequest{"requests": requests})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"quotaBytes":    user.StorageQuotaBytes,
+		"maxQuotaBytes": s.maxQuota,
+		"requests":      requests,
+	})
 }

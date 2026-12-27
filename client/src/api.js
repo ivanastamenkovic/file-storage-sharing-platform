@@ -113,6 +113,18 @@ export function fetchStorageUsage(token) {
   return requestJSON('/api/files/usage', { token }, 'Could not load storage usage')
 }
 
+export function fetchQuotaRequests(token) {
+  return requestJSON('/api/users/quota-requests', { token }, 'Could not load your requests')
+}
+
+export function submitQuotaRequest(token, quotaBytes) {
+  return requestJSON(
+    '/api/users/quota-requests',
+    { method: 'POST', body: { quotaBytes }, token },
+    'Could not send the request',
+  )
+}
+
 export function createFolder(token, name, parentId) {
   return requestJSON(
     '/api/files/folders',
