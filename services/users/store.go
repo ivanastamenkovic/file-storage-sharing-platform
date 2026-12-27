@@ -16,6 +16,11 @@ const (
 	StatusActive  = "ACTIVE"
 )
 
+const (
+	RoleUser  = "USER"
+	RoleAdmin = "ADMIN"
+)
+
 var (
 	ErrEmailTaken   = errors.New("email already registered")
 	ErrUserNotFound = errors.New("user not found")
@@ -36,7 +41,7 @@ type User struct {
 	PasswordHash       string        `bson:"passwordHash"`
 	Status             string        `bson:"status"`
 	StorageQuotaBytes  int64         `bson:"storageQuotaBytes"`
-	StorageUsedBytes   int64         `bson:"storageUsedBytes"`
+	Role               string        `bson:"role"`
 	CreatedAt          time.Time     `bson:"createdAt"`
 	PasswordChangedAt  time.Time     `bson:"passwordChangedAt"`
 	MustChangePassword bool          `bson:"mustChangePassword"`
@@ -44,8 +49,6 @@ type User struct {
 	Confirmation       *confirmation `bson:"confirmation,omitempty"`
 }
 
-// PasswordSetAt returns when the current password was set. Accounts created
-// before this field existed fall back to their creation time.
 func (u *User) PasswordSetAt() time.Time {
 	if u.PasswordChangedAt.IsZero() {
 		return u.CreatedAt
@@ -53,13 +56,18 @@ func (u *User) PasswordSetAt() time.Time {
 	return u.PasswordChangedAt
 }
 
-// PasswordExpired reports whether the user has to pick a new password before
-// continuing. A maxAge of zero disables periodic expiry.
 func (u *User) PasswordExpired(now time.Time, maxAge time.Duration) bool {
 	if u.MustChangePassword {
 		return true
 	}
 	return maxAge > 0 && !now.Before(u.PasswordSetAt().Add(maxAge))
+}
+
+func (u *User) EffectiveRole() string {
+	if u.Role == RoleAdmin {
+		return RoleAdmin
+	}
+	return RoleUser
 }
 
 type userStore struct {
@@ -106,8 +114,6 @@ func newUserStore(ctx context.Context, db *mongo.Database) (*userStore, error) {
 	return &userStore{users: users}, nil
 }
 
-// Create inserts a new user. The unique index on email makes the
-// "already registered" check atomic, even under concurrent requests.
 func (s *userStore) Create(ctx context.Context, u *User) error {
 	_, err := s.users.InsertOne(ctx, u)
 	if mongo.IsDuplicateKeyError(err) {
@@ -141,8 +147,6 @@ func (s *userStore) Delete(ctx context.Context, id string) error {
 	return err
 }
 
-// SetPassword stores a new password hash, records when it was changed and
-// clears the "must change password" flag.
 func (s *userStore) SetPassword(ctx context.Context, id, passwordHash string, now time.Time) error {
 	res, err := s.users.UpdateOne(ctx,
 		bson.D{{Key: "_id", Value: id}},
@@ -161,7 +165,6 @@ func (s *userStore) SetPassword(ctx context.Context, id, passwordHash string, no
 	return nil
 }
 
-// Activate moves a pending account to ACTIVE if the token matches and has not expired.
 func (s *userStore) Activate(ctx context.Context, tokenHash string, now time.Time) error {
 	var u User
 	err := s.users.FindOne(ctx, bson.D{
@@ -196,7 +199,6 @@ func (s *userStore) Activate(ctx context.Context, tokenHash string, now time.Tim
 		return err
 	}
 	if res.ModifiedCount == 0 {
-		// Confirmed concurrently by another request.
 		return ErrInvalidToken
 	}
 	return nil
