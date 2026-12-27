@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { fetchAdminQuotaRequests, fetchAdminUsers } from './api'
+import { decideQuotaRequest, fetchAdminQuotaRequests, fetchAdminUsers } from './api'
 import { formatSize } from './fileRules'
 import { STATUS_LABELS } from './quotaStatus'
 import { clearSession, getSession } from './session'
@@ -9,6 +9,9 @@ export default function AdminPage({ onSessionExpired }) {
   const [requests, setRequests] = useState(null)
   const [status, setStatus] = useState('PENDING')
   const [error, setError] = useState(null)
+  const [version, setVersion] = useState(0)
+  const [decidingId, setDecidingId] = useState(null)
+  const [decisionError, setDecisionError] = useState(null)
 
   const load = useCallback(
     async (fetchData, setData) => {
@@ -33,7 +36,7 @@ export default function AdminPage({ onSessionExpired }) {
 
   useEffect(() => {
     load(fetchAdminUsers, (data) => setUsers(data.users))
-  }, [load])
+  }, [load, version])
 
   useEffect(() => {
     let outdated = false
@@ -44,7 +47,29 @@ export default function AdminPage({ onSessionExpired }) {
     return () => {
       outdated = true
     }
-  }, [load, status])
+  }, [load, status, version])
+
+  async function handleDecide(request, decision) {
+    const action = decision === 'APPROVED' ? 'Approve' : 'Reject'
+    if (!window.confirm(`${action} ${formatSize(request.requestedQuotaBytes)} for ${request.user.email}?`)) return
+
+    const session = getSession()
+    if (!session) {
+      onSessionExpired?.()
+      return
+    }
+
+    setDecidingId(request.id)
+    setDecisionError(null)
+    try {
+      await decideQuotaRequest(session.token, request.id, decision)
+    } catch (err) {
+      setDecisionError(err.message)
+    } finally {
+      setDecidingId(null)
+      setVersion((v) => v + 1)
+    }
+  }
 
   if (error) {
     return (
@@ -67,6 +92,11 @@ export default function AdminPage({ onSessionExpired }) {
           ))}
         </select>
       </div>
+      {decisionError && (
+        <p className="field-error" role="alert">
+          {decisionError}
+        </p>
+      )}
       {!requests && <p className="muted">Loading...</p>}
       {requests?.length === 0 && <p className="empty">There are no requests.</p>}
       <ul className="folder-list">
@@ -85,6 +115,26 @@ export default function AdminPage({ onSessionExpired }) {
             <time className="folder-meta" dateTime={request.createdAt}>
               {new Date(request.createdAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
             </time>
+            {request.status === 'PENDING' && (
+              <>
+                <button
+                  type="button"
+                  className="link-button"
+                  disabled={decidingId === request.id}
+                  onClick={() => handleDecide(request, 'APPROVED')}
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  className="link-button"
+                  disabled={decidingId === request.id}
+                  onClick={() => handleDecide(request, 'REJECTED')}
+                >
+                  Reject
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>
