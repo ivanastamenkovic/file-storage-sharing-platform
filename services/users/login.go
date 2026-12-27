@@ -48,6 +48,7 @@ type sessionUser struct {
 	Email     string `json:"email"`
 	FirstName string `json:"firstName"`
 	LastName  string `json:"lastName"`
+	Role      string `json:"role"`
 }
 
 type sessionResponse struct {
@@ -89,9 +90,9 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 	if user == nil || !passwordOK {
 		if user == nil {
 			logLoginAttempt("password", "failure", "unknown_account", "")
-			} else {
-				logLoginAttempt("password", "failure", "wrong_password", user.ID)
-			}
+		} else {
+			logLoginAttempt("password", "failure", "wrong_password", user.ID)
+		}
 		httpx.WriteJSON(w, http.StatusUnauthorized, errorBody{
 			Error:   "INVALID_CREDENTIALS",
 			Message: "Email or password is incorrect",
@@ -249,6 +250,7 @@ func (s *loginService) issueSession(user *User, now time.Time) (sessionResponse,
 			Email:     user.Email,
 			FirstName: user.FirstName,
 			LastName:  user.LastName,
+			Role:      user.EffectiveRole(),
 		},
 	}, nil
 }

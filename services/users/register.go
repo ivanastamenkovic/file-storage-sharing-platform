@@ -204,7 +204,7 @@ func (s *registrationService) register(w http.ResponseWriter, r *http.Request) {
 		PasswordHash:      string(passwordHash),
 		Status:            StatusPending,
 		StorageQuotaBytes: s.defaultQuota,
-		StorageUsedBytes:  0,
+		Role:              RoleUser,
 		CreatedAt:         now,
 		PasswordChangedAt: now,
 		Confirmation:      &confirmation{TokenHash: tokenHash, ExpiresAt: now.Add(s.tokenTTL)},
