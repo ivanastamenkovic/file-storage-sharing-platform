@@ -69,7 +69,7 @@ func (s *FileService) findOwned(ctx context.Context, ownerID, fileID string) (*m
 		return nil, err
 	}
 	if file.OwnerID != ownerID {
-		log.Printf("access denied: user %q, file %q", ownerID, fileID)
+		logAccessDenied(ownerID, "replace", "file", fileID)
 		return nil, model.ErrFileNotFound
 	}
 	return file, nil

@@ -62,6 +62,7 @@ func (s *FolderService) CreateFolder(ctx context.Context, ownerID, parentID, nam
 		}
 
 		if parent.OwnerID != ownerID {
+			logAccessDenied(ownerID, "create_subfolder", "folder", parentID)
 			return nil, model.ErrParentNotFound
 		}
 	}
@@ -93,6 +94,7 @@ func (s *FolderService) ListContent(ctx context.Context, ownerID, folderID strin
 			return nil, err
 		}
 		if f.OwnerID != ownerID {
+			logAccessDenied(ownerID, "open", "folder", folderID)
 			return nil, model.ErrFolderNotFound
 		}
 		current = f
@@ -128,6 +130,7 @@ func (s *FolderService) RenameFolder(ctx context.Context, ownerID, folderID, nam
 		return nil, err
 	}
 	if folder.OwnerID != ownerID {
+		logAccessDenied(ownerID, "rename", "folder", folderID)
 		return nil, model.ErrFolderNotFound
 	}
 
@@ -167,6 +170,7 @@ func (s *FolderService) DeleteFolder(ctx context.Context, ownerID, folderID stri
 		return err
 	}
 	if folder.OwnerID != ownerID {
+		logAccessDenied(ownerID, "delete", "folder", folderID)
 		return model.ErrFolderNotFound
 	}
 	return s.deleteTree(ctx, ownerID, folderID)

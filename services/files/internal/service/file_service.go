@@ -55,7 +55,6 @@ func NewFileService(files FileStore, folders FolderLookup, objects ObjectStore, 
 	return &FileService{files: files, folders: folders, objects: objects, quota: quota}
 }
 
-// Upload stores a new file in the user's root (parentID == "") or in one of the user's folders.
 func (s *FileService) Upload(ctx context.Context, ownerID, parentID, name string, content io.Reader) (*model.File, error) {
 	name, err := model.ValidateFileName(name)
 	if err != nil {
@@ -117,6 +116,7 @@ func (s *FileService) checkFolder(ctx context.Context, ownerID, parentID string)
 		return err
 	}
 	if folder.OwnerID != ownerID {
+		logAccessDenied(ownerID, "upload", "folder", parentID)
 		return model.ErrParentNotFound
 	}
 	return nil
@@ -145,7 +145,6 @@ func (s *FileService) checkQuota(ctx context.Context, ownerID string, size int64
 	return nil
 }
 
-// readLimited reads at most max bytes and fails with ErrFileTooLarge if there is more.
 func readLimited(r io.Reader, max int64) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(r, max+1))
 	if err != nil {
@@ -166,7 +165,7 @@ func (s *FileService) findAccessible(ctx context.Context, userID, fileID string)
 		return nil, err
 	}
 	if file.OwnerID != userID {
-		log.Printf("access denied: user %q, file %q", userID, fileID)
+		logAccessDenied(userID, "download", "file", fileID)
 		return nil, model.ErrFileNotFound
 	}
 	return file, nil
@@ -198,6 +197,7 @@ func (s *FileService) Rename(ctx context.Context, ownerID, fileID, name string) 
 		return nil, err
 	}
 	if file.OwnerID != ownerID {
+		logAccessDenied(ownerID, "rename", "file", fileID)
 		return nil, model.ErrFileNotFound
 	}
 	if file.Name == name {
@@ -218,8 +218,6 @@ func (s *FileService) Rename(ctx context.Context, ownerID, fileID, name string) 
 	return &updated, nil
 }
 
-// Delete removes a file the user owns. A file that is missing or belongs to someone
-// else gives the same FILE_NOT_FOUND, so ids of other users cannot be probed.
 func (s *FileService) Delete(ctx context.Context, ownerID, fileID string) error {
 	file, err := s.files.FindByID(ctx, fileID)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -229,6 +227,7 @@ func (s *FileService) Delete(ctx context.Context, ownerID, fileID string) error 
 		return err
 	}
 	if file.OwnerID != ownerID {
+		logAccessDenied(ownerID, "delete", "file", fileID)
 		return model.ErrFileNotFound
 	}
 
@@ -239,8 +238,6 @@ func (s *FileService) Delete(ctx context.Context, ownerID, fileID string) error 
 		return err
 	}
 
-	// Metadata is gone, so the file is already deleted for the user. A failure here
-	// only leaves an unused object behind, which we log instead of failing the request.
 	if err := s.objects.Delete(ctx, file.ObjectKey); err != nil {
 		log.Printf("could not delete object %s of file %s: %v", file.ObjectKey, fileID, err)
 	}
