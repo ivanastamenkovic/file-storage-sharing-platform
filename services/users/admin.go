@@ -31,6 +31,8 @@ func (g *adminGuard) protect(next http.Handler) http.Handler {
 			})
 			return
 		}
+		log.Printf("event=admin_activity at=%s user_id=%s method=%s path=%q",
+			time.Now().UTC().Format(time.RFC3339), user.ID, r.Method, r.URL.Path)
 		next.ServeHTTP(w, r)
 	})
 }

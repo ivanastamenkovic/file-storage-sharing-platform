@@ -222,3 +222,23 @@ func (s *userStore) GrantAdmin(ctx context.Context, email string) (string, error
 	}
 	return u.ID, nil
 }
+
+func (s *userStore) List(ctx context.Context) ([]User, error) {
+	cursor, err := s.users.Find(ctx, bson.D{}, options.Find().
+		SetProjection(bson.D{
+			{Key: "firstName", Value: 1},
+			{Key: "lastName", Value: 1},
+			{Key: "email", Value: 1},
+			{Key: "storageQuotaBytes", Value: 1},
+		}).
+		SetSort(bson.D{{Key: "email", Value: 1}}),
+	)
+	if err != nil {
+		return nil, err
+	}
+	users := []User{}
+	if err := cursor.All(ctx, &users); err != nil {
+		return nil, err
+	}
+	return users, nil
+}
