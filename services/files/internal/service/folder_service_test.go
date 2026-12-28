@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -348,4 +349,34 @@ func (s *fakeStore) Delete(ctx context.Context, id string) error {
 	}
 	delete(s.folders, id)
 	return nil
+}
+
+func TestDownloadRejectsDamagedFile(t *testing.T) {
+	tests := map[string][]byte{
+		"one byte changed": []byte("zdravO"),
+		"cut off":          []byte("zdrav"),
+		"extra byte":       []byte("zdravo!"),
+		"empty":            {},
+	}
+	for name, stored := range tests {
+		t.Run(name, func(t *testing.T) {
+			fx := newFileFixture()
+			file, err := fx.upload("user-1", "", "beleska.txt", []byte("zdravo"))
+			if err != nil {
+				t.Fatalf("upload: %v", err)
+			}
+			fx.objects.data[file.ObjectKey] = stored
+			out := captureLog(t)
+
+			_, content, err := fx.svc.Download(context.Background(), "user-1", file.ID)
+
+			if err != model.ErrFileCorrupted || content != nil {
+				t.Fatalf("got content %v and error %v, want ErrFileCorrupted", content, err)
+			}
+			want := `user_id="user-1" file_id=` + file.ID
+			if got := out.String(); !strings.Contains(got, "event=file_integrity_failed") || !strings.Contains(got, want) {
+				t.Errorf("unexpected log: %q", got)
+			}
+		})
+	}
 }

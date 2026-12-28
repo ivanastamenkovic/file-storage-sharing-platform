@@ -186,7 +186,31 @@ func (s *FileService) Download(ctx context.Context, userID, fileID string) (*mod
 		log.Printf("could not read object %s of file %s: %v", file.ObjectKey, fileID, err)
 		return nil, nil, err
 	}
-	return file, content, nil
+	defer func() { _ = content.Close() }()
+
+	data, err := readVerified(content, file)
+	if errors.Is(err, model.ErrFileCorrupted) {
+		log.Printf("event=file_integrity_failed at=%s user_id=%q file_id=%s object_key=%s",
+			time.Now().UTC().Format(time.RFC3339), userID, file.ID, file.ObjectKey)
+		return nil, nil, err
+	}
+	if err != nil {
+		log.Printf("could not read object %s of file %s: %v", file.ObjectKey, fileID, err)
+		return nil, nil, err
+	}
+	return file, io.NopCloser(bytes.NewReader(data)), nil
+}
+
+func readVerified(content io.Reader, file *model.File) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(content, file.Size+1))
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(data)
+	if hex.EncodeToString(sum[:]) != file.SHA256 {
+		return nil, model.ErrFileCorrupted
+	}
+	return data, nil
 }
 
 func (s *FileService) Rename(ctx context.Context, ownerID, fileID, name string) (*model.File, error) {

@@ -16,6 +16,11 @@ var (
 		Code:    "FILE_CHANGED",
 		Message: "The file was changed in the meantime, please try again",
 	}
+	ErrFileCorrupted = &AppError{
+		Status:  500,
+		Code:    "FILE_CORRUPTED",
+		Message: "The file is damaged and cannot be downloaded",
+	}
 	ErrFileTooLarge = &AppError{
 		Status:  413,
 		Code:    "FILE_TOO_LARGE",
