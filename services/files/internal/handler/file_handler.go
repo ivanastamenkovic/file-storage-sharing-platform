@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/model"
@@ -42,6 +43,7 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 
 	part, header, err := parseUpload(w, r)
 	if err != nil {
+		logRejectedFile(ownerID, "", err)
 		writeError(w, err)
 		return
 	}
@@ -49,6 +51,7 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 
 	file, err := h.svc.Upload(r.Context(), ownerID, r.FormValue("parentId"), header.Filename, part)
 	if err != nil {
+		logRejectedFile(ownerID, header.Filename, err)
 		writeError(w, err)
 		return
 	}
@@ -148,8 +151,9 @@ func (h *FileHandler) ReplaceContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	part, _, err := parseUpload(w, r)
+	part, header, err := parseUpload(w, r)
 	if err != nil {
+		logRejectedFile(ownerID, "", err)
 		writeError(w, err)
 		return
 	}
@@ -157,6 +161,7 @@ func (h *FileHandler) ReplaceContent(w http.ResponseWriter, r *http.Request) {
 
 	file, err := h.svc.ReplaceContent(r.Context(), ownerID, r.PathValue("id"), part)
 	if err != nil {
+		logRejectedFile(ownerID, header.Filename, err)
 		writeError(w, err)
 		return
 	}
@@ -182,4 +187,18 @@ func parseUpload(w http.ResponseWriter, r *http.Request) (multipart.File, *multi
 func closeUpload(r *http.Request, part multipart.File) {
 	_ = part.Close()
 	_ = r.MultipartForm.RemoveAll()
+}
+
+func logRejectedFile(userID, name string, err error) {
+	var reason string
+	switch {
+	case errors.Is(err, model.ErrFileTooLarge):
+		reason = model.ErrFileTooLarge.Code
+	case errors.Is(err, model.ErrUnsupportedFileType):
+		reason = model.ErrUnsupportedFileType.Code
+	default:
+		return
+	}
+	log.Printf("event=file_rejected at=%s user_id=%q reason=%s file_name=%q",
+		time.Now().UTC().Format(time.RFC3339), userID, reason, name)
 }

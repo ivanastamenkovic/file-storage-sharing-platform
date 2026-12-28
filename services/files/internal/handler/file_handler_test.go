@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -164,5 +165,67 @@ func TestUsageByOwner(t *testing.T) {
 	want := `{"usage":[{"userId":"user-1","usedBytes":42}]}`
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
 		t.Fatalf("got %d %s, want 200 %s", rec.Code, got, want)
+	}
+}
+
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var out bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	return &out
+}
+
+func TestRejectedFilesAreLogged(t *testing.T) {
+	html := []byte("<html><script>alert(1)</script></html>")
+	tests := []struct {
+		name       string
+		method     string
+		path       string
+		data       []byte
+		wantStatus int
+		wantLog    string
+	}{
+		{"wrong type", http.MethodPost, "/files", html, http.StatusUnsupportedMediaType, `reason=UNSUPPORTED_FILE_TYPE file_name="beleska.txt"`},
+		{"wrong type of new version", http.MethodPut, "/files/1/content", html, http.StatusUnsupportedMediaType, `reason=UNSUPPORTED_FILE_TYPE file_name="beleska.txt"`},
+		{"one byte too large", http.MethodPost, "/files", bytes.Repeat([]byte("a"), int(model.MaxFileSize)+1), http.StatusRequestEntityTooLarge, `reason=FILE_TOO_LARGE file_name="beleska.txt"`},
+		{"request too large", http.MethodPost, "/files", bytes.Repeat([]byte("a"), int(model.MaxFileSize)+(2<<20)), http.StatusRequestEntityTooLarge, `reason=FILE_TOO_LARGE file_name=""`},
+		{"allowed file", http.MethodPost, "/files", []byte("zdravo"), http.StatusCreated, ""},
+		{"missing file", http.MethodPut, "/files/2/content", []byte("zdravo"), http.StatusNotFound, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			files := &fakeFiles{file: model.File{ID: "1", OwnerID: "user-1", Name: "beleska.txt"}}
+			mux := http.NewServeMux()
+			NewFileHandler(service.NewFileService(files, nil, fakeObjects{}, fakeQuota{})).Register(mux)
+			out := captureLog(t)
+
+			res := sendFile(t, mux, tt.method, tt.path, "user-1", "file", tt.data)
+
+			if res.Code != tt.wantStatus {
+				t.Fatalf("got %d, want %d", res.Code, tt.wantStatus)
+			}
+			got := out.String()
+			if tt.wantLog == "" {
+				if strings.Contains(got, "event=file_rejected") {
+					t.Errorf("unexpected entry: %q", got)
+				}
+				return
+			}
+			if strings.Count(got, "event=file_rejected") != 1 || !strings.Contains(got, `user_id="user-1" `+tt.wantLog) {
+				t.Errorf("got %q, want one entry with %q", got, tt.wantLog)
+			}
+		})
+	}
+}
+
+func TestRejectedFileNameCannotForgeLogEntry(t *testing.T) {
+	out := captureLog(t)
+
+	logRejectedFile("user-1", "a.txt\nevent=file_rejected user_id=\"user-2\"", model.ErrUnsupportedFileType)
+
+	if got := strings.Count(out.String(), "\n"); got != 1 {
+		t.Errorf("expected one line, got %d: %q", got, out.String())
 	}
 }
