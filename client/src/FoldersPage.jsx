@@ -52,6 +52,7 @@ export default function FoldersPage({ onSessionExpired }) {
   const load = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
+    setDownloadError(null)
 
     const session = getSession()
     if (!session) {
@@ -181,7 +182,7 @@ export default function FoldersPage({ onSessionExpired }) {
         clearSession()
         onSessionExpired?.()
       } else {
-        setDownloadError(err.message)
+        setDownloadError({ fileId: file.id, message: err.message })
       }
     }
   }
@@ -414,18 +415,12 @@ export default function FoldersPage({ onSessionExpired }) {
         </>
       )}
 
-      {downloadError && (
-        <p className="field-error" role="alert">
-          {downloadError}
-        </p>
-      )}
-
       {content && content.files.length > 0 && (
         <>
           <h3 className="list-heading">Files</h3>
           <ul className="folder-list">
             {content.files.map((file) => (
-              <li key={file.id} className="folder-item">
+              <li key={file.id} className={downloadError?.fileId === file.id ? 'folder-item with-error' : 'folder-item'}>
                 {renamingId === file.id ? (
                   renderRenameForm(file.name)
                 ) : (
@@ -447,6 +442,11 @@ export default function FoldersPage({ onSessionExpired }) {
                     <button type="button" className="link-button" onClick={() => handleDelete(file)}>
                       Delete
                     </button>
+                    {downloadError?.fileId === file.id && (
+                      <p className="field-error" role="alert">
+                        {downloadError.message}
+                      </p>
+                    )}
                   </>
                 )}
               </li>
