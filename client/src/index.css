@@ -640,3 +640,11 @@ a {
 .admin-person .folder-meta {
   display: block;
 }
+
+.folder-item.with-error {
+  flex-wrap: wrap;
+}
+
+.with-error .field-error {
+  flex-basis: 100%;
+}
