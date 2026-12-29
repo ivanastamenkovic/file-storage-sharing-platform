@@ -67,10 +67,13 @@ func logRejected(r *http.Request, reason string) {
 		time.Now().UTC().Format(time.RFC3339), reason, r.Method, r.URL.Path)
 }
 
-func requireAuth(secret []byte, checker *sessionChecker, next http.Handler) http.Handler {
+func requireAuth(secret []byte, checker *sessionChecker, limiter *rateLimiter, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		session, err := auth.Authenticate(r, secret)
 		if err != nil {
+			if !limiter.accept(w, r, ipKey(r)) {
+				return
+			}
 			switch {
 			case errors.Is(err, auth.ErrMissingToken):
 				logRejected(r, "missing_token")
@@ -86,6 +89,9 @@ func requireAuth(secret []byte, checker *sessionChecker, next http.Handler) http
 			return
 		}
 
+		if !limiter.accept(w, r, "user:"+session.UserID) {
+			return
+		}
 		revoked, err := checker.IsRevoked(r.Context(), session.JTI)
 		if err != nil {
 			logRejected(r, "session_check_unavailable")

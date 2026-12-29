@@ -6,6 +6,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,6 +83,15 @@ func main() {
 		log.Fatalf("invalid SESSION_CHECK_TIMEOUT: %v", err)
 	}
 	checker := newSessionChecker(usersURL, checkTimeout)
+	rateLimit, err := strconv.Atoi(config.Getenv("RATE_LIMIT_REQUESTS", "200"))
+	if err != nil || rateLimit <= 0 {
+		log.Fatalf("invalid RATE_LIMIT_REQUESTS: %v", err)
+	}
+	rateWindow, err := time.ParseDuration(config.Getenv("RATE_LIMIT_WINDOW", "1m"))
+	if err != nil || rateWindow <= 0 {
+		log.Fatalf("invalid RATE_LIMIT_WINDOW: %v", err)
+	}
+	limiter := newRateLimiter(rateLimit, rateWindow)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
@@ -89,9 +99,9 @@ func main() {
 	})
 	mux.Handle("/api/users/internal/", http.NotFoundHandler())
 	mux.Handle("/api/files/internal/", http.NotFoundHandler())
-	mux.Handle("/api/users/", proxyTo(usersURL, "/api/users"))
-	mux.Handle("/api/files/", requireAuth(secret, checker, proxyTo(filesURL, "/api/files")))
-	mux.Handle("/api/notifications/", requireAuth(secret, checker, proxyTo(notificationsURL, "/api/notifications")))
+	mux.Handle("/api/users/", limiter.limitByIP(proxyTo(usersURL, "/api/users")))
+	mux.Handle("/api/files/", requireAuth(secret, checker, limiter, proxyTo(filesURL, "/api/files")))
+	mux.Handle("/api/notifications/", requireAuth(secret, checker, limiter, proxyTo(notificationsURL, "/api/notifications")))
 
 	log.Printf("gateway listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, withCORS(stripIdentity(mux), origins)))
