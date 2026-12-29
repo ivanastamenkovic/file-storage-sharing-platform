@@ -14,6 +14,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/config"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/handler"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/repository"
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/service"
@@ -21,7 +22,6 @@ import (
 	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/files/internal/users"
 )
 
-// connectObjectStore retries for a while, because the store may still be starting.
 func connectObjectStore(ctx context.Context) (*storage.S3Store, error) {
 	accessKey := os.Getenv("OBJECT_STORE_ACCESS_KEY")
 	secretKey := os.Getenv("OBJECT_STORE_SECRET_KEY")
@@ -105,7 +105,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           mux,
+		Handler:           httpx.LogInvalidInput(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

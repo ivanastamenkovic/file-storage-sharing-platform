@@ -132,6 +132,8 @@ func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.CurrentPassword)) != nil {
+		log.Printf("event=password_change_failed at=%s reason=wrong_current_password user_id=%s",
+			now.Format(time.RFC3339), user.ID)
 		httpx.WriteJSON(w, http.StatusBadRequest, validationErrorBody{
 			Error:   "INVALID_CURRENT_PASSWORD",
 			Message: "Current password is incorrect",

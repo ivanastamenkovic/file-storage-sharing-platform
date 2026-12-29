@@ -252,5 +252,5 @@ func main() {
 	mux.Handle("/admin/", guard.protect(adminMux))
 
 	log.Printf("users service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	log.Fatal(http.ListenAndServe(":"+port, httpx.LogInvalidInput(mux)))
 }
