@@ -71,7 +71,7 @@ export default function ChangePasswordPage() {
     setSubmitting(true)
     try {
       const res = await changePassword(session.token, form)
-      saveSession({ ...session, mustChangePassword: false })
+      await saveSession({ ...session, mustChangePassword: false })
       setForm(EMPTY)
       setStatus(withLock(res.status))
       setDoneMessage(res.message)
