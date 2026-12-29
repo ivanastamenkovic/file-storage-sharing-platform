@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"net/mail"
 	"strings"
 	"time"
 
@@ -41,12 +40,11 @@ func (s *magicLinkService) request(w http.ResponseWriter, r *http.Request) {
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
-	addr, err := mail.ParseAddress(email)
-	if email == "" || err != nil || addr.Address != email || len(email) > maxEmailLen {
+	if msg := emailProblem(email); msg != "" {
 		httpx.WriteJSON(w, http.StatusBadRequest, validationErrorBody{
 			Error:   "VALIDATION_ERROR",
 			Message: "Some fields are invalid",
-			Fields:  map[string]string{"email": "Email is not valid"},
+			Fields:  map[string]string{"email": msg},
 		})
 		return
 	}

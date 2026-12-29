@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import { registerUser } from './api'
-import { PASSWORD_RULES, isStrongPassword } from './passwordRules'
+import { PASSWORD_RULES, validatePassword } from './passwordRules'
+import { validateEmail, validatePersonName } from './accountRules'
 import { CheckIcon, MailIcon } from './icons'
 
 const EMPTY = { firstName: '', lastName: '', email: '', password: '', confirmPassword: '' }
 
 function validate(form) {
   const errors = {}
-  if (!form.firstName.trim()) errors.firstName = 'First name is required'
-  if (!form.lastName.trim()) errors.lastName = 'Last name is required'
-  if (!form.email.trim()) errors.email = 'Email is required'
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errors.email = 'Email is not valid'
+  const firstNameProblem = validatePersonName(form.firstName, 'First name')
+  if (firstNameProblem) errors.firstName = firstNameProblem
+  const lastNameProblem = validatePersonName(form.lastName, 'Last name')
+  if (lastNameProblem) errors.lastName = lastNameProblem
+  const emailProblem = validateEmail(form.email)
+  if (emailProblem) errors.email = emailProblem
   if (!form.password) errors.password = 'Password is required'
-  else if (!isStrongPassword(form.password)) errors.password = 'Password is not strong enough'
+  else if (validatePassword(form.password)) errors.password = validatePassword(form.password)
   if (!form.confirmPassword) errors.confirmPassword = 'Please confirm your password'
   else if (form.password !== form.confirmPassword) errors.confirmPassword = 'Passwords do not match'
   return errors

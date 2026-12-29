@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { requestPasswordReset } from './api'
+import { validateEmail } from './accountRules'
 import Field from './Field'
 import { MailIcon } from './icons'
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -13,20 +12,16 @@ export default function ForgotPasswordPage() {
 
   const onSubmit = async (e) => {
     e.preventDefault()
-    const trimmed = email.trim()
-    if (!trimmed) {
-      setError('Email is required')
-      return
-    }
-    if (!EMAIL_PATTERN.test(trimmed)) {
-      setError('Email is not valid')
+    const problem = validateEmail(email)
+    if (problem) {
+      setError(problem)
       return
     }
 
     setError(null)
     setSubmitting(true)
     try {
-      const res = await requestPasswordReset(trimmed)
+      const res = await requestPasswordReset(email.trim())
       setMessage(res.message)
     } catch (err) {
       setError(err.fields?.email ?? err.message)

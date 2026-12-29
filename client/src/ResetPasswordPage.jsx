@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { confirmPasswordReset } from './api'
-import { PASSWORD_RULES, isStrongPassword } from './passwordRules'
+import { PASSWORD_RULES, validatePassword } from './passwordRules'
 import Field from './Field'
 import { AlertIcon, CheckIcon } from './icons'
 
@@ -11,7 +11,7 @@ const EMPTY = { password: '', confirmPassword: '' }
 function validate(form) {
   const errors = {}
   if (!form.password) errors.password = 'Password is required'
-  else if (!isStrongPassword(form.password)) errors.password = 'Password is not strong enough'
+  else if (validatePassword(form.password)) errors.password = validatePassword(form.password)
   if (!form.confirmPassword) errors.confirmPassword = 'Please confirm your password'
   else if (form.password !== form.confirmPassword) errors.confirmPassword = 'Passwords do not match'
   return errors

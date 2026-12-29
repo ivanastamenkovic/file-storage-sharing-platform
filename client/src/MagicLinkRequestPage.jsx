@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { requestMagicLink } from './api'
 import Field from './Field'
 import { MailIcon } from './icons'
+import { validateEmail } from './accountRules'
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 
 export default function MagicLinkRequestPage() {
   const [email, setEmail] = useState('')
@@ -13,20 +14,16 @@ export default function MagicLinkRequestPage() {
 
   const onSubmit = async (e) => {
     e.preventDefault()
-    const trimmed = email.trim()
-    if (!trimmed) {
-      setError('Email is required')
-      return
-    }
-    if (!EMAIL_PATTERN.test(trimmed)) {
-      setError('Email is not valid')
+    const problem = validateEmail(email)
+    if (problem) {
+      setError(problem)
       return
     }
 
     setError(null)
     setSubmitting(true)
     try {
-      const res = await requestMagicLink(trimmed)
+      const res = await requestMagicLink(email.trim())
       setMessage(res.message)
     } catch (err) {
       setError(err.fields?.email ?? err.message)

@@ -7,6 +7,8 @@ export const PASSWORD_RULES = [
   { id: 'special', label: 'A special character', test: (p) => /[\p{P}\p{S}\s]/u.test(p) },
 ]
 
-export function isStrongPassword(p) {
-  return PASSWORD_RULES.every((r) => r.test(p)) && new TextEncoder().encode(p).length <= 72
+export function validatePassword(p) {
+  if (!PASSWORD_RULES.every((r) => r.test(p))) return 'Password does not meet all the requirements'
+  if (new TextEncoder().encode(p).length > 72) return 'Password must be at most 72 bytes long'
+  return null
 }
