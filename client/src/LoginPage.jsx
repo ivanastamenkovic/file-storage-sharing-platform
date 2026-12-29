@@ -146,7 +146,7 @@ function CodeStep({ challenge, onBack }) {
     setSubmitting(true)
     try {
       const session = await verifyLoginCode(challenge.challengeId, otp)
-      saveSession(session)
+      await saveSession(session)
       window.location.assign('/')
     } catch (err) {
       if (['OTP_EXPIRED', 'TOO_MANY_ATTEMPTS'].includes(err.code)) setFinished(true)

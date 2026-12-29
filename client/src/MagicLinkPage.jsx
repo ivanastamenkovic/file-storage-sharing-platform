@@ -15,8 +15,8 @@ export default function MagicLinkPage() {
     window.history.replaceState(null, '', window.location.pathname)
 
     verifyMagicLink(token)
-      .then((session) => {
-        saveSession({ ...session, mustChangePassword: false })
+      .then(async (session) => {
+        await saveSession({ ...session, mustChangePassword: false })
         window.location.assign('/')
       })
       .catch((err) => setError(err.message))
