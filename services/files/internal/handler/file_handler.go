@@ -74,6 +74,7 @@ func (h *FileHandler) Rename(w http.ResponseWriter, r *http.Request) {
 	}
 	file, err := h.svc.Rename(r.Context(), ownerID, r.PathValue("id"), req.Name)
 	if err != nil {
+		logRejectedFile(ownerID, req.Name, err)
 		writeError(w, err)
 		return
 	}
