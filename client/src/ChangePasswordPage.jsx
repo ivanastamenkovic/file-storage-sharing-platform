@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { changePassword, fetchPasswordStatus } from './api'
-import { PASSWORD_RULES, isStrongPassword } from './passwordRules'
+import { PASSWORD_RULES, validatePassword } from './passwordRules'
 import { clearSession, getSession, saveSession } from './session'
 import Field from './Field'
 import { AlertIcon, CheckIcon } from './icons'
@@ -11,7 +11,7 @@ function validate(form) {
   const errors = {}
   if (!form.currentPassword) errors.currentPassword = 'Current password is required'
   if (!form.newPassword) errors.newPassword = 'New password is required'
-  else if (!isStrongPassword(form.newPassword)) errors.newPassword = 'Password is not strong enough'
+  else if (validatePassword(form.newPassword)) errors.newPassword = validatePassword(form.newPassword)
   else if (form.newPassword === form.currentPassword)
     errors.newPassword = 'New password must be different from the current one'
   if (!form.confirmPassword) errors.confirmPassword = 'Please confirm your new password'

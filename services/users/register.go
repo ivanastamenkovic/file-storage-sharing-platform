@@ -10,7 +10,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"net/mail"
 	"strings"
 	"time"
 	"unicode"
@@ -55,8 +54,6 @@ type validationErrorBody struct {
 }
 
 const (
-	maxNameLen        = 100
-	maxEmailLen       = 254
 	minPasswordLen    = 8
 	maxPasswordBytes  = 72
 	maxRequestBodyLen = 1 << 14
@@ -69,23 +66,14 @@ func validateRegistration(req *registerRequest) map[string]string {
 	req.LastName = strings.TrimSpace(req.LastName)
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 
-	switch {
-	case req.FirstName == "":
-		fields["firstName"] = "First name is required"
-	case len(req.FirstName) > maxNameLen:
-		fields["firstName"] = "First name is too long"
+	if msg := nameProblem(req.FirstName, "First name"); msg != "" {
+		fields["firstName"] = msg
 	}
-	switch {
-	case req.LastName == "":
-		fields["lastName"] = "Last name is required"
-	case len(req.LastName) > maxNameLen:
-		fields["lastName"] = "Last name is too long"
+	if msg := nameProblem(req.LastName, "Last name"); msg != "" {
+		fields["lastName"] = msg
 	}
-
-	if req.Email == "" {
-		fields["email"] = "Email is required"
-	} else if addr, err := mail.ParseAddress(req.Email); err != nil || addr.Address != req.Email || len(req.Email) > maxEmailLen {
-		fields["email"] = "Email is not valid"
+	if msg := emailProblem(req.Email); msg != "" {
+		fields["email"] = msg
 	}
 
 	if req.Password == "" {

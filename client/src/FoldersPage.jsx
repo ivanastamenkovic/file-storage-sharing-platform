@@ -11,8 +11,8 @@ import {
   fetchStorageUsage,
   replaceFileContent,
 } from './api'
-import { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatSize, validateFile } from './fileRules'
-import { validateFolderName, validateName } from './folderRules'
+import { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatSize, validateFile, validateFileRename } from './fileRules'
+import { validateFolderName } from './folderRules'
 import { clearSession, getSession } from './session'
 import StorageUsage from './StorageUsage'
 
@@ -248,8 +248,8 @@ export default function FoldersPage({ onSessionExpired }) {
   async function handleRename(event) {
     event.preventDefault()
 
-    const isFile = content.files.some((f) => f.id === renamingId)
-    const problem = isFile ? validateName(renameValue, 'File') : validateFolderName(renameValue)
+    const file = content.files.find((f) => f.id === renamingId)
+    const problem = file ? validateFileRename(renameValue, file.contentType) : validateFolderName(renameValue)
     if (problem) {
       setRenameError(problem)
       return
@@ -264,7 +264,7 @@ export default function FoldersPage({ onSessionExpired }) {
     setRenaming(true)
     setRenameError(null)
     try {
-      const rename = isFile ? renameFile : renameFolder
+      const rename = file ? renameFile : renameFolder
       await rename(session.token, renamingId, renameValue.trim())
       setRenamingId(null)
       await load()
