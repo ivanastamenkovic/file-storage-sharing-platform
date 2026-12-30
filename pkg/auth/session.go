@@ -26,6 +26,7 @@ type Claims struct {
 type Session struct {
 	UserID    string
 	JTI       string
+	IssuedAt  time.Time
 	ExpiresAt time.Time
 }
 
@@ -46,8 +47,13 @@ func Authenticate(r *http.Request, secret []byte) (Session, error) {
 	if errors.Is(err, jwt.ErrTokenExpired) {
 		return Session{}, ErrExpiredToken
 	}
-	if err != nil || claims.Subject == "" || claims.ID == "" || claims.ExpiresAt == nil {
+	if err != nil || claims.Subject == "" || claims.ID == "" || claims.IssuedAt == nil || claims.ExpiresAt == nil {
 		return Session{}, ErrInvalidToken
 	}
-	return Session{UserID: claims.Subject, JTI: claims.ID, ExpiresAt: claims.ExpiresAt.Time}, nil
+	return Session{
+		UserID:    claims.Subject,
+		JTI:       claims.ID,
+		IssuedAt:  claims.IssuedAt.Time,
+		ExpiresAt: claims.ExpiresAt.Time,
+	}, nil
 }

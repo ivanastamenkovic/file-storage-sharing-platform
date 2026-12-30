@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,9 +29,13 @@ func newSessionChecker(usersURL string, timeout time.Duration) *sessionChecker {
 	}
 }
 
-func (c *sessionChecker) IsRevoked(ctx context.Context, jti string) (bool, error) {
+func (c *sessionChecker) IsRevoked(ctx context.Context, session auth.Session) (bool, error) {
+	query := url.Values{
+		"userId":   {session.UserID},
+		"issuedAt": {strconv.FormatInt(session.IssuedAt.Unix(), 10)},
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		c.baseURL+"/internal/sessions/"+url.PathEscape(jti), nil)
+		c.baseURL+"/internal/sessions/"+url.PathEscape(session.JTI)+"?"+query.Encode(), nil)
 	if err != nil {
 		return false, err
 	}
@@ -92,7 +97,7 @@ func requireAuth(secret []byte, checker *sessionChecker, limiter *rateLimiter, n
 		if !limiter.accept(w, r, "user:"+session.UserID) {
 			return
 		}
-		revoked, err := checker.IsRevoked(r.Context(), session.JTI)
+		revoked, err := checker.IsRevoked(r.Context(), session)
 		if err != nil {
 			logRejected(r, "session_check_unavailable")
 			httpx.WriteJSON(w, http.StatusServiceUnavailable, errorBody{
