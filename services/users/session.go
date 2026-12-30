@@ -31,6 +31,15 @@ func logRejectedToken(r *http.Request, err error) {
 		reason, time.Now().UTC().Format(time.RFC3339), r.Method, r.URL.Path)
 }
 
+func issuedBeforePasswordChange(u *User, issuedAt time.Time) bool {
+	return issuedAt.Before(u.PasswordSetAt().Truncate(time.Second))
+}
+
+func logOldSession(userID string) {
+	log.Printf("event=session_rejected reason=password_changed at=%s user_id=%s",
+		time.Now().UTC().Format(time.RFC3339), userID)
+}
+
 func authenticateActive(r *http.Request, secret []byte, revoked *revokedTokenStore) (auth.Session, error) {
 	session, err := auth.Authenticate(r, secret)
 	if err != nil {

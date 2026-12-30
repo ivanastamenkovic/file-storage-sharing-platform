@@ -185,6 +185,7 @@ func main() {
 	changeSvc := &passwordChangeService{
 		users:     store,
 		revoked:   revokedTokens,
+		auth:      auth,
 		jwtSecret: []byte(jwtSecret),
 		minAge:    passwordMinAge,
 		maxAge:    passwordMaxAge,
@@ -207,6 +208,7 @@ func main() {
 
 	sessionCheckSvc := &sessionCheckService{
 		revoked: revokedTokens,
+		users:   store,
 	}
 
 	quotaSvc := &quotaService{users: store}

@@ -71,7 +71,7 @@ export default function ChangePasswordPage() {
     setSubmitting(true)
     try {
       const res = await changePassword(session.token, form)
-      await saveSession({ ...session, mustChangePassword: false })
+      await saveSession(res.session)
       setForm(EMPTY)
       setStatus(withLock(res.status))
       setDoneMessage(res.message)
@@ -81,7 +81,7 @@ export default function ChangePasswordPage() {
         return
       }
       if (err.code === 'PASSWORD_TOO_RECENT') {
-        fetchPasswordStatus(session.token).then((s) => setStatus(withLock(s)), () => {})
+        fetchPasswordStatus(session.token).then((s) => setStatus(withLock(s)), () => { })
       }
       if (Object.keys(err.fields).length > 0) setErrors(err.fields)
       else setFormError(err.message)

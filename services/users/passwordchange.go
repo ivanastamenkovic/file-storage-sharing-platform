@@ -14,6 +14,7 @@ import (
 type passwordChangeService struct {
 	users     *userStore
 	revoked   *revokedTokenStore
+	auth      *loginService
 	jwtSecret []byte
 	minAge    time.Duration
 	maxAge    time.Duration
@@ -69,6 +70,11 @@ func (s *passwordChangeService) currentUser(w http.ResponseWriter, r *http.Reque
 		return nil, false
 	}
 	if user.Status != StatusActive {
+		writeUnauthenticated(w)
+		return nil, false
+	}
+	if issuedBeforePasswordChange(user, session.IssuedAt) {
+		logOldSession(user.ID)
 		writeUnauthenticated(w)
 		return nil, false
 	}
@@ -147,6 +153,13 @@ func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "hash password", err)
 		return
 	}
+	user.PasswordChangedAt = now
+	user.MustChangePassword = false
+	session, err := s.auth.issueSession(user, now)
+	if err != nil {
+		internalError(w, "issue session", err)
+		return
+	}
 	if err := s.users.SetPassword(r.Context(), user.ID, string(passwordHash), now); err != nil {
 		if errors.Is(err, ErrUserNotFound) {
 			writeUnauthenticated(w)
@@ -157,10 +170,9 @@ func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("password changed for user %s", user.ID)
-	user.PasswordChangedAt = now
-	user.MustChangePassword = false
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"message": "Your password has been changed.",
+		"message": "Your password has been changed and other devices have been signed out.",
+		"session": session,
 		"status":  s.status(user, now),
 	})
 }
