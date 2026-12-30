@@ -82,6 +82,15 @@ func main() {
 		log.Fatalf("invalid PASSWORD_EXPIRED_LOCKOUT: %v", err)
 	}
 
+	passwordMaxAttempts, err := strconv.Atoi(config.Getenv("PASSWORD_MAX_ATTEMPTS", "5"))
+	if err != nil || passwordMaxAttempts <= 0 {
+		log.Fatalf("invalid PASSWORD_MAX_ATTEMPTS: %v", err)
+	}
+	passwordAttemptsLockout, err := time.ParseDuration(config.Getenv("PASSWORD_ATTEMPTS_LOCKOUT", "15m"))
+	if err != nil || passwordAttemptsLockout <= 0 {
+		log.Fatalf("invalid PASSWORD_ATTEMPTS_LOCKOUT: %v", err)
+	}
+
 	usageTimeout, err := time.ParseDuration(config.Getenv("USAGE_FETCH_TIMEOUT", "2s"))
 	if err != nil || usageTimeout <= 0 {
 		log.Fatalf("invalid USAGE_FETCH_TIMEOUT: %v", err)
@@ -135,6 +144,13 @@ func main() {
 		log.Fatalf("could not prepare revoked tokens collection: %v", err)
 	}
 
+	attemptsCtx, attemptsCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	passwordAttempts, err := newPasswordAttemptStore(attemptsCtx, db, passwordMaxAttempts, passwordAttemptsLockout)
+	attemptsCancel()
+	if err != nil {
+		log.Fatalf("could not prepare password attempts collection: %v", err)
+	}
+
 	quotaCtx, quotaCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	quotaRequests, err := newQuotaRequestStore(quotaCtx, db)
 	quotaCancel()
@@ -163,6 +179,7 @@ func main() {
 	auth := &loginService{
 		users:                  store,
 		challenges:             challenges,
+		attempts:               passwordAttempts,
 		mailer:                 mailer,
 		otpTTL:                 otpTTL,
 		otpMaxAttempts:         otpMaxAttempts,
@@ -176,6 +193,7 @@ func main() {
 	resetSvc := &passwordResetService{
 		users:      store,
 		tokens:     authTokens,
+		attempts:   passwordAttempts,
 		mailer:     mailer,
 		appBaseURL: appBaseURL,
 		tokenTTL:   passwordResetTTL,
@@ -186,6 +204,7 @@ func main() {
 		users:     store,
 		revoked:   revokedTokens,
 		auth:      auth,
+		attempts:  passwordAttempts,
 		jwtSecret: []byte(jwtSecret),
 		minAge:    passwordMinAge,
 		maxAge:    passwordMaxAge,

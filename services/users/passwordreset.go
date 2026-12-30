@@ -18,6 +18,7 @@ const passwordResetGenericMessage = "If an account with this email exists, we se
 type passwordResetService struct {
 	users      *userStore
 	tokens     *authTokenStore
+	attempts   passwordAttemptLimiter
 	mailer     *smtpMailer
 	appBaseURL string
 	tokenTTL   time.Duration
@@ -184,6 +185,12 @@ func (s *passwordResetService) confirm(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.tokens.InvalidateUnused(r.Context(), userID, TokenPasswordReset); err != nil {
 		log.Printf("password reset: cleanup tokens for user %s: %v", userID, err)
+	}
+
+	if user, err := s.users.FindByID(r.Context(), userID); err != nil {
+		log.Printf("password reset: load user %s: %v", userID, err)
+	} else if err := s.attempts.Reset(r.Context(), user.Email); err != nil {
+		log.Printf("password reset: reset attempts for user %s: %v", userID, err)
 	}
 
 	log.Printf("password reset completed for user %s", userID)
