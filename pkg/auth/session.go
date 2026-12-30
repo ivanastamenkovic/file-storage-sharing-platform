@@ -19,7 +19,8 @@ var (
 )
 
 type Claims struct {
-	Email string `json:"email"`
+	Email     string `json:"email"`
+	MagicLink bool   `json:"magicLink,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -28,6 +29,7 @@ type Session struct {
 	JTI       string
 	IssuedAt  time.Time
 	ExpiresAt time.Time
+	MagicLink bool
 }
 
 func Authenticate(r *http.Request, secret []byte) (Session, error) {
@@ -55,5 +57,6 @@ func Authenticate(r *http.Request, secret []byte) (Session, error) {
 		JTI:       claims.ID,
 		IssuedAt:  claims.IssuedAt.Time,
 		ExpiresAt: claims.ExpiresAt.Time,
+		MagicLink: claims.MagicLink,
 	}, nil
 }
