@@ -17,6 +17,7 @@ import (
 type loginService struct {
 	users                  *userStore
 	challenges             *challengeStore
+	attempts               passwordAttemptLimiter
 	mailer                 *smtpMailer
 	otpTTL                 time.Duration
 	otpMaxAttempts         int
@@ -76,6 +77,18 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	attemptedAt := time.Now().UTC()
+	attempt, err := s.attempts.Take(r.Context(), email, attemptedAt)
+	if err != nil {
+		internalError(w, "count password attempt", err)
+		return
+	}
+	if attempt.Blocked {
+		logLoginAttempt("password", "failure", "locked", "")
+		writePasswordLocked(w, attempt.Until, attemptedAt)
+		return
+	}
+
 	user, err := s.users.FindByEmail(r.Context(), email)
 	if err != nil && !errors.Is(err, ErrUserNotFound) {
 		internalError(w, "find user", err)
@@ -88,15 +101,24 @@ func (s *loginService) login(w http.ResponseWriter, r *http.Request) {
 	}
 	passwordOK := bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) == nil
 	if user == nil || !passwordOK {
-		if user == nil {
-			logLoginAttempt("password", "failure", "unknown_account", "")
-		} else {
-			logLoginAttempt("password", "failure", "wrong_password", user.ID)
+		userID := ""
+		reason := "unknown_account"
+		if user != nil {
+			userID = user.ID
+			reason = "wrong_password"
+		}
+		logLoginAttempt("password", "failure", reason, userID)
+		if attempt.Last {
+			logPasswordLocked(userID, attempt.Until)
 		}
 		httpx.WriteJSON(w, http.StatusUnauthorized, errorBody{
 			Error:   "INVALID_CREDENTIALS",
 			Message: "Email or password is incorrect",
 		})
+		return
+	}
+	if err := s.attempts.Reset(r.Context(), email); err != nil {
+		internalError(w, "reset password attempts", err)
 		return
 	}
 

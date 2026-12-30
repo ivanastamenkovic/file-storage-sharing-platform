@@ -15,6 +15,7 @@ type passwordChangeService struct {
 	users     *userStore
 	revoked   *revokedTokenStore
 	auth      *loginService
+	attempts  passwordAttemptLimiter
 	jwtSecret []byte
 	minAge    time.Duration
 	maxAge    time.Duration
@@ -137,9 +138,22 @@ func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	attempt, err := s.attempts.Take(r.Context(), user.Email, now)
+	if err != nil {
+		internalError(w, "count password attempt", err)
+		return
+	}
+	if attempt.Blocked {
+		log.Printf("event=password_change_failed at=%s reason=locked user_id=%s", now.Format(time.RFC3339), user.ID)
+		writePasswordLocked(w, attempt.Until, now)
+		return
+	}
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.CurrentPassword)) != nil {
 		log.Printf("event=password_change_failed at=%s reason=wrong_current_password user_id=%s",
 			now.Format(time.RFC3339), user.ID)
+		if attempt.Last {
+			logPasswordLocked(user.ID, attempt.Until)
+		}
 		httpx.WriteJSON(w, http.StatusBadRequest, validationErrorBody{
 			Error:   "INVALID_CURRENT_PASSWORD",
 			Message: "Current password is incorrect",
@@ -167,6 +181,10 @@ func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
 		}
 		internalError(w, "set password", err)
 		return
+	}
+
+	if err := s.attempts.Reset(r.Context(), user.Email); err != nil {
+		log.Printf("reset password attempts for user %s: %v", user.ID, err)
 	}
 
 	log.Printf("password changed for user %s", user.ID)
