@@ -8,9 +8,12 @@ export class ApiError extends Error {
   }
 }
 
+function openPasswordChange(code) {
+  if (code === 'PASSWORD_CHANGE_REQUIRED') window.location.assign('/change-password')
+}
+
 async function requestJSON(url, { method = 'GET', body, token } = {}, fallbackMessage) {
   const headers = {}
-  // A FormData body gets its Content-Type (with the boundary) from the browser.
   const isForm = body instanceof FormData
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
@@ -34,6 +37,7 @@ async function requestJSON(url, { method = 'GET', body, token } = {}, fallbackMe
   }
 
   if (!res.ok) {
+    openPasswordChange(data?.error)
     throw new ApiError(data?.message || fallbackMessage, {
       status: res.status,
       code: data?.error,
@@ -207,6 +211,7 @@ export async function downloadFile(token, fileId) {
 
   if (!res.ok) {
     const data = await res.json().catch(() => null)
+    openPasswordChange(data?.error)
     throw new ApiError(data?.message || 'Could not download the file', {
       status: res.status,
       code: data?.error,

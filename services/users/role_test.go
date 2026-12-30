@@ -40,7 +40,7 @@ func TestAccountWithoutRoleIsUser(t *testing.T) {
 
 func TestSessionResponseContainsRole(t *testing.T) {
 	svc := &loginService{jwtSecret: []byte("test-secret-0123456789-0123456789"), sessionTTL: time.Hour}
-	resp, err := svc.issueSession(&User{ID: "u1", Role: RoleAdmin}, time.Now())
+	resp, err := svc.issueSession(&User{ID: "u1", Role: RoleAdmin}, time.Now(), false)
 	if err != nil {
 		t.Fatal(err)
 	}

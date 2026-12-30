@@ -228,6 +228,7 @@ func main() {
 	sessionCheckSvc := &sessionCheckService{
 		revoked: revokedTokens,
 		users:   store,
+		maxAge:  passwordMaxAge,
 	}
 
 	quotaSvc := &quotaService{users: store}

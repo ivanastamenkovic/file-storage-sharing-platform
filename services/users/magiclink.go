@@ -176,7 +176,7 @@ func (s *magicLinkService) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := s.auth.issueSession(user, now)
+	resp, err := s.auth.issueSession(user, now, true)
 	if err != nil {
 		internalError(w, "issue session", err)
 		return

@@ -233,7 +233,7 @@ func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := s.issueSession(user, time.Now().UTC())
+	resp, err := s.issueSession(user, time.Now().UTC(), false)
 	if err != nil {
 		internalError(w, "issue session", err)
 		return
@@ -242,14 +242,15 @@ func (s *loginService) verify(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
-func (s *loginService) issueSession(user *User, now time.Time) (sessionResponse, error) {
+func (s *loginService) issueSession(user *User, now time.Time, magicLink bool) (sessionResponse, error) {
 	expiresAt := now.Add(s.sessionTTL)
 	jti, _, err := newToken()
 	if err != nil {
 		return sessionResponse{}, err
 	}
 	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, auth.Claims{
-		Email: user.Email,
+		Email:     user.Email,
+		MagicLink: magicLink,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   user.ID,
 			Issuer:    auth.SessionIssuer,
@@ -266,7 +267,7 @@ func (s *loginService) issueSession(user *User, now time.Time) (sessionResponse,
 		Token:              token,
 		TokenType:          "Bearer",
 		ExpiresAt:          expiresAt,
-		MustChangePassword: user.PasswordExpired(now, s.passwordMaxAge),
+		MustChangePassword: passwordChangeRequired(user, magicLink, now, s.passwordMaxAge),
 		User: sessionUser{
 			ID:        user.ID,
 			Email:     user.Email,

@@ -14,6 +14,7 @@ const maxJTILen = 128
 type sessionCheckService struct {
 	revoked *revokedTokenStore
 	users   *userStore
+	maxAge  time.Duration
 }
 
 func (s *sessionCheckService) check(w http.ResponseWriter, r *http.Request) {
@@ -34,6 +35,7 @@ func (s *sessionCheckService) check(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "check revoked session", err)
 		return
 	}
+	passwordExpired := false
 	if !revoked {
 		user, err := s.users.FindByID(r.Context(), userID)
 		if err != nil && !errors.Is(err, ErrUserNotFound) {
@@ -46,7 +48,10 @@ func (s *sessionCheckService) check(w http.ResponseWriter, r *http.Request) {
 		case issuedBeforePasswordChange(user, time.Unix(issuedAt, 0)):
 			logOldSession(user.ID)
 			revoked = true
+		case passwordChangeRequired(user, r.URL.Query().Get("magicLink") == "true", time.Now().UTC(), s.maxAge):
+			logExpiredPassword(user.ID)
+			passwordExpired = true
 		}
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]bool{"revoked": revoked})
+	httpx.WriteJSON(w, http.StatusOK, map[string]bool{"revoked": revoked, "passwordExpired": passwordExpired})
 }

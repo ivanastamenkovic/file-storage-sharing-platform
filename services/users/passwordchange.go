@@ -52,6 +52,10 @@ func (s *passwordChangeService) status(u *User, now time.Time) passwordStatusRes
 }
 
 func (s *passwordChangeService) currentUser(w http.ResponseWriter, r *http.Request) (*User, bool) {
+	return s.findUser(w, r, false)
+}
+
+func (s *passwordChangeService) findUser(w http.ResponseWriter, r *http.Request, allowExpiredPassword bool) (*User, bool) {
 	session, err := authenticateActive(r, s.jwtSecret, s.revoked)
 	if errors.Is(err, errUnauthenticated) {
 		writeUnauthenticated(w)
@@ -79,11 +83,19 @@ func (s *passwordChangeService) currentUser(w http.ResponseWriter, r *http.Reque
 		writeUnauthenticated(w)
 		return nil, false
 	}
+	if !allowExpiredPassword && passwordChangeRequired(user, session.MagicLink, time.Now().UTC(), s.maxAge) {
+		logExpiredPassword(user.ID)
+		httpx.WriteJSON(w, http.StatusForbidden, errorBody{
+			Error:   "PASSWORD_CHANGE_REQUIRED",
+			Message: "Your password has expired, please change it to continue",
+		})
+		return nil, false
+	}
 	return user, true
 }
 
 func (s *passwordChangeService) getStatus(w http.ResponseWriter, r *http.Request) {
-	user, ok := s.currentUser(w, r)
+	user, ok := s.findUser(w, r, true)
 	if !ok {
 		return
 	}
@@ -91,7 +103,7 @@ func (s *passwordChangeService) getStatus(w http.ResponseWriter, r *http.Request
 }
 
 func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
-	user, ok := s.currentUser(w, r)
+	user, ok := s.findUser(w, r, true)
 	if !ok {
 		return
 	}
@@ -169,7 +181,7 @@ func (s *passwordChangeService) change(w http.ResponseWriter, r *http.Request) {
 	}
 	user.PasswordChangedAt = now
 	user.MustChangePassword = false
-	session, err := s.auth.issueSession(user, now)
+	session, err := s.auth.issueSession(user, now, false)
 	if err != nil {
 		internalError(w, "issue session", err)
 		return

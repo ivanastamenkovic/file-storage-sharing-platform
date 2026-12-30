@@ -29,35 +29,39 @@ func newSessionChecker(usersURL string, timeout time.Duration) *sessionChecker {
 	}
 }
 
-func (c *sessionChecker) IsRevoked(ctx context.Context, session auth.Session) (bool, error) {
+type sessionStatus struct {
+	Revoked         *bool `json:"revoked"`
+	PasswordExpired *bool `json:"passwordExpired"`
+}
+
+func (c *sessionChecker) Check(ctx context.Context, session auth.Session) (sessionStatus, error) {
 	query := url.Values{
-		"userId":   {session.UserID},
-		"issuedAt": {strconv.FormatInt(session.IssuedAt.Unix(), 10)},
+		"userId":    {session.UserID},
+		"issuedAt":  {strconv.FormatInt(session.IssuedAt.Unix(), 10)},
+		"magicLink": {strconv.FormatBool(session.MagicLink)},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
 		c.baseURL+"/internal/sessions/"+url.PathEscape(session.JTI)+"?"+query.Encode(), nil)
 	if err != nil {
-		return false, err
+		return sessionStatus{}, err
 	}
 	res, err := c.client.Do(req)
 	if err != nil {
-		return false, err
+		return sessionStatus{}, err
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("users service answered %d", res.StatusCode)
+		return sessionStatus{}, fmt.Errorf("users service answered %d", res.StatusCode)
 	}
-	var body struct {
-		Revoked *bool `json:"revoked"`
+	var status sessionStatus
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<10)).Decode(&status); err != nil {
+		return sessionStatus{}, err
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<10)).Decode(&body); err != nil {
-		return false, err
+	if status.Revoked == nil || status.PasswordExpired == nil {
+		return sessionStatus{}, errors.New("users service answer is not complete")
 	}
-	if body.Revoked == nil {
-		return false, errors.New("users service answer has no revoked field")
-	}
-	return *body.Revoked, nil
+	return status, nil
 }
 
 func stripIdentity(next http.Handler) http.Handler {
@@ -97,7 +101,7 @@ func requireAuth(secret []byte, checker *sessionChecker, limiter *rateLimiter, n
 		if !limiter.accept(w, r, "user:"+session.UserID) {
 			return
 		}
-		revoked, err := checker.IsRevoked(r.Context(), session)
+		status, err := checker.Check(r.Context(), session)
 		if err != nil {
 			logRejected(r, "session_check_unavailable")
 			httpx.WriteJSON(w, http.StatusServiceUnavailable, errorBody{
@@ -106,11 +110,20 @@ func requireAuth(secret []byte, checker *sessionChecker, limiter *rateLimiter, n
 			})
 			return
 		}
-		if revoked {
+		if *status.Revoked {
 			logRejected(r, "revoked_token")
 			httpx.WriteJSON(w, http.StatusUnauthorized, errorBody{
 				Error:   "UNAUTHENTICATED",
 				Message: "Authentication required. Please sign in to continue.",
+			})
+			return
+		}
+
+		if *status.PasswordExpired {
+			logRejected(r, "password_expired")
+			httpx.WriteJSON(w, http.StatusForbidden, errorBody{
+				Error:   "PASSWORD_CHANGE_REQUIRED",
+				Message: "Your password has expired, please change it to continue",
 			})
 			return
 		}

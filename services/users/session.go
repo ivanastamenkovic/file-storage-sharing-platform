@@ -40,6 +40,15 @@ func logOldSession(userID string) {
 		time.Now().UTC().Format(time.RFC3339), userID)
 }
 
+func passwordChangeRequired(u *User, magicLink bool, now time.Time, maxAge time.Duration) bool {
+	return !magicLink && u.PasswordExpired(now, maxAge)
+}
+
+func logExpiredPassword(userID string) {
+	log.Printf("event=session_rejected reason=password_expired at=%s user_id=%s",
+		time.Now().UTC().Format(time.RFC3339), userID)
+}
+
 func authenticateActive(r *http.Request, secret []byte, revoked *revokedTokenStore) (auth.Session, error) {
 	session, err := auth.Authenticate(r, secret)
 	if err != nil {
