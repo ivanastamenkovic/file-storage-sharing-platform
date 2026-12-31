@@ -9,15 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/config"
-	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/httpx"
 	"golang.org/x/crypto/bcrypt"
-)
 
-type errorBody struct {
-	Error   string `json:"error"`
-	Message string `json:"message"`
-}
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/pkg/config"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/users/internal/files"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/users/internal/handler"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/users/internal/mail"
+	"github.com/ivanastamenkovic/file-storage-sharing-platform/services/users/internal/repository"
+)
 
 func main() {
 	port := config.Getenv("PORT", "8081")
@@ -96,7 +95,7 @@ func main() {
 		log.Fatalf("invalid USAGE_FETCH_TIMEOUT: %v", err)
 	}
 
-	adminEmail, err := parseAdminEmail(os.Getenv("ADMIN_EMAIL"))
+	adminEmail, err := handler.ParseAdminEmail(os.Getenv("ADMIN_EMAIL"))
 	if err != nil {
 		log.Fatalf("invalid ADMIN_EMAIL: %v", err)
 	}
@@ -111,54 +110,54 @@ func main() {
 		log.Fatalf("could not prepare password hashing: %v", err)
 	}
 
-	client := connectMongo(config.Getenv("MONGO_URI", "mongodb://localhost:27017"))
+	client := repository.ConnectMongo(config.Getenv("MONGO_URI", "mongodb://localhost:27017"))
 	defer func() { _ = client.Disconnect(context.Background()) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	db := client.Database(config.Getenv("MONGO_DB", "users"))
-	store, err := newUserStore(ctx, db)
+	store, err := repository.NewUserStore(ctx, db)
 	if err != nil {
 		log.Fatalf("could not prepare users collection: %v", err)
 	}
-	if err := ensureAdmin(ctx, store, adminEmail); err != nil {
+	if err := handler.EnsureAdmin(ctx, store, adminEmail); err != nil {
 		log.Fatalf("could not prepare administrator: %v", err)
 	}
 
-	challenges, err := newChallengeStore(ctx, db)
+	challenges, err := repository.NewChallengeStore(ctx, db)
 	cancel()
 	if err != nil {
 		log.Fatalf("could not prepare login challenges collection: %v", err)
 	}
 
 	tokenCtx, tokenCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	authTokens, err := newAuthTokenStore(tokenCtx, db)
+	authTokens, err := repository.NewAuthTokenStore(tokenCtx, db)
 	tokenCancel()
 	if err != nil {
 		log.Fatalf("could not prepare auth tokens collection: %v", err)
 	}
 
 	revokedCtx, revokedCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	revokedTokens, err := newRevokedTokenStore(revokedCtx, db)
+	revokedTokens, err := repository.NewRevokedTokenStore(revokedCtx, db)
 	revokedCancel()
 	if err != nil {
 		log.Fatalf("could not prepare revoked tokens collection: %v", err)
 	}
 
 	attemptsCtx, attemptsCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	passwordAttempts, err := newPasswordAttemptStore(attemptsCtx, db, passwordMaxAttempts, passwordAttemptsLockout)
+	passwordAttempts, err := repository.NewPasswordAttemptStore(attemptsCtx, db, passwordMaxAttempts, passwordAttemptsLockout)
 	attemptsCancel()
 	if err != nil {
 		log.Fatalf("could not prepare password attempts collection: %v", err)
 	}
 
 	quotaCtx, quotaCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	quotaRequests, err := newQuotaRequestStore(quotaCtx, db)
+	quotaRequests, err := repository.NewQuotaRequestStore(quotaCtx, db)
 	quotaCancel()
 	if err != nil {
 		log.Fatalf("could not prepare quota requests collection: %v", err)
 	}
 
-	mailer := newSMTPMailer(
+	mailer := mail.NewSMTPMailer(
 		config.Getenv("SMTP_HOST", "localhost"),
 		config.Getenv("SMTP_PORT", "1025"),
 		config.Getenv("SMTP_FROM", "no-reply@filestorage.local"),
@@ -167,112 +166,34 @@ func main() {
 	)
 	appBaseURL := strings.TrimRight(config.Getenv("APP_BASE_URL", "https://localhost:5173"), "/")
 
-	svc := &registrationService{
-		store:        store,
-		mailer:       mailer,
-		appBaseURL:   appBaseURL,
-		defaultQuota: quota,
-		tokenTTL:     tokenTTL,
-		adminEmail:   adminEmail,
-	}
-
-	auth := &loginService{
-		users:                  store,
-		challenges:             challenges,
-		attempts:               passwordAttempts,
-		mailer:                 mailer,
-		otpTTL:                 otpTTL,
-		otpMaxAttempts:         otpMaxAttempts,
-		jwtSecret:              []byte(jwtSecret),
-		sessionTTL:             sessionTTL,
-		passwordMaxAge:         passwordMaxAge,
-		passwordExpiredLockout: passwordExpiredLockout,
-		dummyHash:              dummyHash,
-	}
-
-	resetSvc := &passwordResetService{
-		users:      store,
-		tokens:     authTokens,
-		attempts:   passwordAttempts,
-		mailer:     mailer,
-		appBaseURL: appBaseURL,
-		tokenTTL:   passwordResetTTL,
-		cooldown:   authEmailCooldown,
-	}
-
-	changeSvc := &passwordChangeService{
-		users:     store,
-		revoked:   revokedTokens,
-		auth:      auth,
-		attempts:  passwordAttempts,
-		jwtSecret: []byte(jwtSecret),
-		minAge:    passwordMinAge,
-		maxAge:    passwordMaxAge,
-	}
-
-	magicSvc := &magicLinkService{
-		users:      store,
-		tokens:     authTokens,
-		mailer:     mailer,
-		auth:       auth,
-		appBaseURL: appBaseURL,
-		tokenTTL:   magicLinkTTL,
-		cooldown:   authEmailCooldown,
-	}
-
-	logoutSvc := &logoutService{
-		revoked:   revokedTokens,
-		jwtSecret: []byte(jwtSecret),
-	}
-
-	sessionCheckSvc := &sessionCheckService{
-		revoked: revokedTokens,
-		users:   store,
-		maxAge:  passwordMaxAge,
-	}
-
-	quotaSvc := &quotaService{users: store}
-
-	quotaRequestSvc := &quotaRequestService{
-		requests:    quotaRequests,
-		currentUser: changeSvc.currentUser,
-		maxQuota:    maxQuota,
-	}
-
-	guard := &adminGuard{currentUser: changeSvc.currentUser}
-	adminMux := http.NewServeMux()
-
-	adminUsersSvc := &adminUsersService{
-		users: store,
-		usage: newUsageClient(config.Getenv("FILES_SERVICE_URL", "http://localhost:8082"), usageTimeout),
-	}
-
-	adminMux.HandleFunc("GET /admin/users", adminUsersSvc.list)
-	adminQuotaRequestsSvc := &adminQuotaRequestsService{requests: quotaRequests, users: store}
-	adminMux.HandleFunc("GET /admin/quota-requests", adminQuotaRequestsSvc.list)
-	adminMux.HandleFunc("POST /admin/quota-requests/{id}/decision", adminQuotaRequestsSvc.decide)
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "users"})
+	router := handler.NewRouter(handler.Dependencies{
+		Users:            store,
+		Challenges:       challenges,
+		AuthTokens:       authTokens,
+		RevokedTokens:    revokedTokens,
+		PasswordAttempts: passwordAttempts,
+		QuotaRequests:    quotaRequests,
+		Mailer:           mailer,
+		Usage:            files.NewUsageClient(config.Getenv("FILES_SERVICE_URL", "http://localhost:8082"), usageTimeout),
+	}, handler.Config{
+		AppBaseURL:             appBaseURL,
+		AdminEmail:             adminEmail,
+		JWTSecret:              []byte(jwtSecret),
+		DummyHash:              dummyHash,
+		DefaultQuota:           quota,
+		MaxQuota:               maxQuota,
+		OTPMaxAttempts:         otpMaxAttempts,
+		OTPTTL:                 otpTTL,
+		SessionTTL:             sessionTTL,
+		ConfirmationTTL:        tokenTTL,
+		PasswordResetTTL:       passwordResetTTL,
+		MagicLinkTTL:           magicLinkTTL,
+		AuthEmailCooldown:      authEmailCooldown,
+		PasswordMinAge:         passwordMinAge,
+		PasswordMaxAge:         passwordMaxAge,
+		PasswordExpiredLockout: passwordExpiredLockout,
 	})
-	mux.HandleFunc("POST /register", svc.register)
-	mux.HandleFunc("POST /confirm", svc.confirm)
-	mux.HandleFunc("POST /login", auth.login)
-	mux.HandleFunc("POST /login/verify", auth.verify)
-	mux.HandleFunc("POST /password-reset/request", resetSvc.request)
-	mux.HandleFunc("POST /password-reset/confirm", resetSvc.confirm)
-	mux.HandleFunc("GET /password/status", changeSvc.getStatus)
-	mux.HandleFunc("POST /password/change", changeSvc.change)
-	mux.HandleFunc("POST /magic-link/request", magicSvc.request)
-	mux.HandleFunc("POST /magic-link/verify", magicSvc.verify)
-	mux.HandleFunc("POST /logout", logoutSvc.logout)
-	mux.HandleFunc("POST /quota-requests", quotaRequestSvc.create)
-	mux.HandleFunc("GET /quota-requests", quotaRequestSvc.list)
-	mux.HandleFunc("GET /internal/sessions/{jti}", sessionCheckSvc.check)
-	mux.HandleFunc("GET /internal/users/{id}/quota", quotaSvc.get)
-	mux.Handle("/admin/", guard.protect(adminMux))
 
 	log.Printf("users service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, httpx.LogInvalidInput(mux)))
+	log.Fatal(http.ListenAndServe(":"+port, router))
 }
