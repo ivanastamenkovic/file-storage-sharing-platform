@@ -66,7 +66,7 @@ func (m *SMTPMailer) SendLoginCode(to, firstName, code string, ttl time.Duration
 			"If you did not try to sign in, someone may know your password. Consider changing it.\r\n",
 		firstName, code, ttl,
 	)
-	return m.send(to, "Your login code: "+code, body)
+	return m.send(to, "Your login code", body)
 }
 
 func (m *SMTPMailer) SendPasswordReset(to, firstName, link string, ttl time.Duration) error {
