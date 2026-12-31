@@ -6,6 +6,11 @@ services:
     env_file: .env
     environment:
       PORT: "8080"
+      TLS_CERT_FILE: /run/secrets/gateway_cert
+      TLS_KEY_FILE: /run/secrets/gateway_key
+    secrets:
+      - gateway_cert
+      - gateway_key
     ports:
       - "8080:8080"
     depends_on:
@@ -99,6 +104,13 @@ services:
       - "127.0.0.1:9001:9001"
     volumes:
       - objectstore-data:/data
+
+secrets:
+  gateway_cert:
+    file: ./certs/localhost.pem
+  gateway_key:
+    file: ./certs/localhost-key.pem
+
 volumes:
   cassandra-data:
   mongo-data:
