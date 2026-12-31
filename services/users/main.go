@@ -165,7 +165,7 @@ func main() {
 		os.Getenv("SMTP_USERNAME"),
 		os.Getenv("SMTP_PASSWORD"),
 	)
-	appBaseURL := strings.TrimRight(config.Getenv("APP_BASE_URL", "http://localhost:5173"), "/")
+	appBaseURL := strings.TrimRight(config.Getenv("APP_BASE_URL", "https://localhost:5173"), "/")
 
 	svc := &registrationService{
 		store:        store,
