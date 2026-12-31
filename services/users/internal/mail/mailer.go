@@ -52,7 +52,7 @@ func (m *SMTPMailer) SendConfirmation(to, firstName, link string, ttl time.Durat
 			"%s\r\n\r\n"+
 			"The link is valid for %s. Your account stays inactive until it is confirmed.\r\n\r\n"+
 			"If you did not create this account, you can ignore this email.\r\n",
-		firstName, link, ttl,
+		firstName, link, formatDuration(ttl),
 	)
 	return m.send(to, "Confirm your account", body)
 }
@@ -64,7 +64,7 @@ func (m *SMTPMailer) SendLoginCode(to, firstName, code string, ttl time.Duration
 			"    %s\r\n\r\n"+
 			"It expires in %s and can be used only once.\r\n\r\n"+
 			"If you did not try to sign in, someone may know your password. Consider changing it.\r\n",
-		firstName, code, ttl,
+		firstName, code, formatDuration(ttl),
 	)
 	return m.send(to, "Your login code", body)
 }
@@ -76,7 +76,7 @@ func (m *SMTPMailer) SendPasswordReset(to, firstName, link string, ttl time.Dura
 			"%s\r\n\r\n"+
 			"The link is valid for %s and can be used only once.\r\n\r\n"+
 			"If you did not request this, you can ignore this email. Your password will not change.\r\n",
-		firstName, link, ttl,
+		firstName, link, formatDuration(ttl),
 	)
 	return m.send(to, "Reset your password", body)
 }
@@ -88,7 +88,21 @@ func (m *SMTPMailer) SendMagicLink(to, firstName, link string, ttl time.Duration
 			"%s\r\n\r\n"+
 			"The link is valid for %s and can be used only once.\r\n\r\n"+
 			"If you did not request this, you can ignore this email. Nobody can sign in without the link.\r\n",
-		firstName, link, ttl,
+		firstName, link, formatDuration(ttl),
 	)
 	return m.send(to, "Your sign-in link", body)
+}
+
+func formatDuration(d time.Duration) string {
+	value, unit := int64(d/time.Second), "second"
+	switch {
+	case d%time.Hour == 0:
+		value, unit = int64(d/time.Hour), "hour"
+	case d%time.Minute == 0:
+		value, unit = int64(d/time.Minute), "minute"
+	}
+	if value != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s", value, unit)
 }
